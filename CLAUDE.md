@@ -380,7 +380,7 @@ with `rpy="0 0 π"` at base-level joints/visuals; a new child of `base_link` lik
   hoverboard port). Their driver is `ros2_ws/src/drivers/brazo_driver` (`arm_driver_node`, Tk window,
   joint jog, RT dead-man, A/Y(Z)/B; integrated 2026-11-25 with port opened
   without HUPCL and reset notice; gripper = team's right-stick velocity control (2nd zip,
-  servo_min/max 0..180 provisional), which replaced our LB/RB steps; pyserial is NOT in the image, test with a pip --target dir;
+  servo_min/max 0..180 provisional), which replaced our LB/RB steps; pyserial (`python3-serial`) is in the Dockerfile since 2026-11-27 as a last apt layer, in the image only after `./robot.sh imagen`;
   `scripts/instalar.sh`/`brazo.sh` build natively in ~/.cache/brazo_milo, never in ros2_ws). E-stop =
   base's NC mushroom between Jetson header pin 1 (3.3 V) and pin 7 (gpiochip0 line 144), read with
   `gpioget` by their driver and by `brazo_real_node` (`seta_linea:=144`, default -1; logic in

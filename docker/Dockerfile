@@ -152,6 +152,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends ros-humble-imag
  && colcon build --packages-up-to orbbec_camera --cmake-args -DCMAKE_BUILD_TYPE=Release \
  && rm -rf build log
 
+# pyserial (python3-serial): lo usan los dos drivers del equipo que hablan por puerto serie con
+# "import serial": hoverboard_bridge (ruedas; ros2_ws/src/externos/milo_base_driver) y brazo_driver
+# (brazo con control de Xbox; ros2_ws/src/drivers/brazo_driver). Nuestro brazo_real_node no lo
+# necesita (abre el puerto con termios). Va en una capa propia al FINAL, después de YOLO y de la
+# cámara, para que agregarlo no obligue a reinstalar PyTorch ni a recompilar los drivers: al
+# reconstruir la imagen (./robot.sh imagen) solo se rehacen esta capa y las de abajo, que son rápidas.
+RUN apt-get update && apt-get install -y --no-install-recommends python3-serial \
+ && rm -rf /var/lib/apt/lists/*
+
 # Usuario con tu mismo UID/GID (los archivos de build no quedan de root en tu PC)
 # 1) Si ya existe un grupo con tu GID, se renombra a "ros"; si no, se crea.
 # 2) Si ya existe un usuario con tu UID (la imagen base a veces trae uno), se renombra a "ros" y

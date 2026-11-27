@@ -142,6 +142,7 @@ Cada grupo de abajo es una capa aparte, para no rehacer todo al cambiar una part
 | Visualización | `rviz2`, `mesa-utils` (`glxinfo`) | | sí | con pantalla |
 | Compilación | `colcon`, `vcstool`, `git`, `libboost-system-dev` | | sí | sí |
 | Dependencia del driver de la cámara | `image_publisher` | 3.0.9 | si se usa la cámara | sí |
+| Puerto serie de los drivers del equipo | `python3-serial` (pyserial; lo usan `hoverboard_bridge` y `brazo_driver`) | 3.5 | no | si se manejan las ruedas o el control de Xbox desde el contenedor |
 
 ### Visión (pip)
 

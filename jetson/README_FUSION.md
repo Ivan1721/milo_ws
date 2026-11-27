@@ -43,9 +43,9 @@ topes en `brazo_driver.yaml`. El zip trae la versión del 25-nov (servo 0..180°
   `ros2_ws/...` ahora es `../ros2_ws/...`). `./robot.sh build` compila solo `milo_mapeo` y lo que
   necesita (`--packages-up-to milo_mapeo`), no el brazo ni Gazebo.
 - **En el PC** (Docker): `./sim.sh build` o `./robot.sh build` compilan también estos paquetes
-  (13 en total). Los launch de `milo_mapeo` cargan dentro del contenedor, pero `hoverboard_bridge`
-  necesita `python3-serial`, que la imagen no trae: para manejar la base real desde el contenedor
-  hay que agregarlo al Dockerfile.
+  (13 en total). Los launch de `milo_mapeo` cargan dentro del contenedor. `hoverboard_bridge`
+  necesita `python3-serial`: está en el Dockerfile desde el 27-nov-2026 (capa final), así que hay
+  que reconstruir la imagen una vez con `./robot.sh imagen` para tenerlo.
 
 ## Pendiente / sin probar
 
