@@ -125,6 +125,7 @@ Packages (`ros2_ws/src/`):
 | `andesrobot_arm` | arm kinematics/IK, `arm_ik_node`, `arm_moveit_node`, `arm_marker_node`, `arm_controllers.yaml`, `arm_sim.launch.py` |
 | `andesrobot_moveit_config` | MoveIt 2 config for the arm: `andesrobot.srdf`, `kinematics.yaml` (KDL), `joint_limits.yaml`, `moveit_controllers.yaml`, `ompl_planning.yaml`, `sensors_3d.yaml` (OctoMap). Config only; launched from `arm_sim.launch.py` |
 | `drivers/hoverboard_hardware_interface` | C++ ros2_control hardware plugin for the real wheels (serial) |
+| `milo_mapeo`, `externos/milo_base_driver` (pkg `hoverboard_bridge`), `externos/rplidar_ros` | the navigation team's own stack for the real robot (Python wheel driver, Slamtec lidar driver, slam_toolbox + Nav2 launches), merged 2026-11-27 from `milo_completo_20261127.zip`; it runs natively on the Jetson through `jetson/robot.sh` (maps, tf2_ros patch and their README in `jetson/`), builds in the container too. Third-party to us: don't restyle it. What was merged and what was left out: `jetson/README_FUSION.md` |
 
 **Sim vs real parity for the base:** same topics in both. Sim uses Gazebo plugins from
 `andesrobot.sim.xacro` (`libgazebo_ros_diff_drive` publishes `/odom` + TF `odom→base_footprint`,
@@ -138,6 +139,11 @@ fingers become `fixed`; used by the mapping sim because the unactuated arm would
 **no** collision), `sim_lidar`/`sim_imu`, `use_hardware`/`hoverboard_port`, `arm_control` +
 `arm_controllers_file`, `gripper_camera`. Frames: `base_footprint` on the ground under the wheel axle;
 `base_link` at the profile center (z = 0.08935, axle 6.8 mm below it); `laser` is the C1 optical frame.
+Since 2026-11-27 (team's 16-Nov changes, three-way merged) `laser` faces **backwards** (`laser_joint`
+yaw 0, calibrated on the real scan; total yaw base_link -> laser = pi), so
+`andesrobot_slam/config/rplidar_c1_filter.yaml` cuts |angle| < 7 deg instead of > 173 deg, and the wheel
+joints sit at the tire center (y = +-0.1802, xacro properties `wheel_separation`/`wheel_radius`/
+`wheel_width`; same physical place). Built and unit-tested, not re-run in Gazebo yet.
 Since 2026-11-08 the package is the structure team's **rev. 1** (repo
 `AndesRobot-Oficial/Structure-Embedded-Systems_MILO`, folder `milo_description`, copied in as is:
 V-slot frame, head with RealSense, electronics, real masses 36.8 kg, no ballast; arm bolted to the

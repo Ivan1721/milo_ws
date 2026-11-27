@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Webcam USB de MILO (Logitech C270) -> ROS 2, para verla en RViz.
+
+Publica /webcam/image_raw (sensor_msgs/Image, bgr8) con frame_id 'webcam'.
+No necesita drivers extra: usa OpenCV (V4L2) y cv_bridge.
+
+Parámetros:
+  device  (str)  ruta estable de la C270 en /dev/v4l/by-id (o '/dev/videoN', o un índice '0')
+  width   (int)  640
+  height  (int)  480
+  fps     (float) 15.0
+  frame_id (str) 'webcam'
+
+Uso suelto:  ros2 run milo_mapeo camara --ros-args -p device:=/dev/video0
+
+Si la cámara se desconecta (hub USB sin corriente, cable movido), reintenta abrirla cada 2 s
+en vez de quedarse pegada.
+"""
+import cv2
+import rclpy
+from cv_bridge import CvBridge
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Image
+
+
+class Camara(Node):
+    def __init__(self):
+        super().__init__('camara')
+        self.dev = self.declare_parameter('device', '/dev/v4l/by-id/usb-046d_C270_HD_WEBCAM_200901010001-video-index0').value
+        self.width = self.declare_parameter('width', 640).value
+        self.height = self.declare_parameter('height', 480).value
+        self.fps = float(self.declare_parameter('fps', 15.0).value)
+        self.frame_id = self.declare_parameter('frame_id', 'webcam').value
+
+        self.bridge = CvBridge()
+        self.pub = self.create_publisher(Image, '/webcam/image_raw', qos_profile_sensor_data)
+        self.cap = None
+        self.fallos = 0
+        self.abrir()
+        self.create_timer(1.0 / self.fps, self.tick)
+        self.create_timer(2.0, self.vigilar)
+
+    def abrir(self):
+        if self.cap is not None:
+            self.cap.release()
+            self.cap = None
+        src = int(self.dev) if str(self.dev).isdigit() else self.dev
+        cap = cv2.VideoCapture(src, cv2.CAP_V4L2)
+        if not cap.isOpened():
+            cap.release()
+            return False
+        # MJPG deja 640x480 a 15-30 fps sin saturar el USB 2.0 compartido con el lidar.
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+        cap.set(cv2.CAP_PROP_FPS, self.fps)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        self.cap = cap
+        self.fallos = 0
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        self.get_logger().info(f'Cámara {self.dev} {w}x{h} @ {self.fps:g} fps -> /webcam/image_raw')
+        return True
+
+    def vigilar(self):
+        # Sin cámara, o ~2 s sin imágenes: soltarla y volver a abrirla.
+        if self.cap is None or self.fallos > 2 * self.fps:
+            if self.cap is not None:
+                self.get_logger().warn('La cámara dejó de responder; reabriendo')
+            if not self.abrir():
+                self.get_logger().warn(f'No encuentro la cámara {self.dev}; reintento en 2 s',
+                                       throttle_duration_sec=10.0)
+
+    def tick(self):
+        if self.cap is None:
+            return
+        ok, frame = self.cap.read()
+        if not ok:
+            self.fallos += 1
+            return
+        self.fallos = 0
+        msg = self.bridge.cv2_to_imgmsg(frame, encoding='bgr8')
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = self.frame_id
+        self.pub.publish(msg)
+
+    def destroy_node(self):
+        if self.cap is not None:
+            self.cap.release()
+        super().destroy_node()
+
+
+def main():
+    rclpy.init()
+    nodo = Camara()
+    try:
+        rclpy.spin(nodo)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        nodo.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

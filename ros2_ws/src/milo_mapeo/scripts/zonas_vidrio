@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Genera la máscara de zonas prohibidas (keepout de Nav2) por VIDRIOS a partir de un mapa.
+
+El lidar atraviesa el vidrio: en el mapa, detrás de cada vidrio aparece un abanico de rayos
+"libres" que en realidad son lugares a los que MILO no puede (ni debe) ir. Este script:
+  1. toma el espacio libre del mapa,
+  2. le hace una apertura morfológica de radio --radio (borra lo que es más angosto que eso:
+     los rayos finos que pasaron por el vidrio),
+  3. se queda con la región libre más grande (el área real),
+  4. todo lo libre que quedó fuera = zona prohibida, ensanchada --margen celdas hacia dentro
+     (para no rozar el vidrio).
+Lo desconocido también se marca prohibido. Las paredes las maneja el costmap normal.
+
+Salida: <mapa>_keepout.pgm/.yaml (negro = prohibido) y <mapa>_keepout_vista.png (rojo).
+OJO: no ve un vidrio que no tenga rayos detrás (p. ej. vidrio contra una pared).
+
+Uso: ros2 run milo_mapeo zonas_vidrio ~/milo_ws/mapas/mapa2.yaml [--radio 8] [--margen 4]
+"""
+import argparse
+import os
+
+import cv2
+import numpy as np
+import yaml
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('mapa_yaml')
+    ap.add_argument('--radio', type=int, default=8, help='celdas; 8 = 0.40 m con mapas de 5 cm')
+    ap.add_argument('--margen', type=int, default=4, help='celdas; 4 = 0.20 m con mapas de 5 cm')
+    a = ap.parse_args()
+
+    yml = os.path.abspath(os.path.expanduser(a.mapa_yaml))
+    with open(yml) as f:
+        info = yaml.safe_load(f)
+    pgm = os.path.join(os.path.dirname(yml), info['image'])
+    m = cv2.imread(pgm, cv2.IMREAD_UNCHANGED)
+    if m is None:
+        raise SystemExit(f'No pude leer {pgm}')
+
+    libre = (m >= 250).astype(np.uint8)
+    desconocido = (m > 50) & (m < 250)
+    disco = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    abierto = cv2.morphologyEx(libre, cv2.MORPH_OPEN, disco(a.radio))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(abierto, 8)
+    if n < 2:
+        raise SystemExit('El mapa no tiene espacio libre')
+    principal = lab == 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
+
+    vidrio = (libre == 1) & ~principal
+    if a.margen > 0:
+        vidrio = cv2.dilate(vidrio.astype(np.uint8), disco(a.margen)).astype(bool) & (m >= 250)
+    prohibido = vidrio | desconocido
+
+    base = os.path.splitext(yml)[0] + '_keepout'
+    mask = np.full(m.shape, 254, np.uint8)
+    mask[prohibido] = 0
+    cv2.imwrite(base + '.pgm', mask)
+    with open(base + '.yaml', 'w') as f:
+        yaml.safe_dump({'image': os.path.basename(base) + '.pgm', 'mode': 'trinary',
+                        'resolution': info['resolution'], 'origin': info['origin'],
+                        'negate': 0, 'occupied_thresh': 0.65, 'free_thresh': 0.25},
+                       f, default_flow_style=None, sort_keys=False)
+
+    vista = cv2.cvtColor(m, cv2.COLOR_GRAY2BGR)
+    vista[vidrio] = (0, 0, 255)
+    ys, xs = np.where(m != 205)
+    vista = vista[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    cv2.imwrite(base + '_vista.png', cv2.resize(vista, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST))
+
+    res = info['resolution']
+    print(f'Zona por vidrio: {vidrio.sum() * res * res:.1f} m² '
+          f'(radio {a.radio * res:.2f} m, margen {a.margen * res:.2f} m)')
+    print(f'Libre que queda para navegar: {(libre.astype(bool) & ~prohibido).sum() * res * res:.1f} m²')
+    print(f'-> {base}.yaml / .pgm   vista: {base}_vista.png')
+
+
+if __name__ == '__main__':
+    main()

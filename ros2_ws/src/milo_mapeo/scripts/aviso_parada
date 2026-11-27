@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Ventana emergente para liberar la parada de emergencia de MILO.
+
+Cuando la seta física se SUELTA pero el robot sigue detenido (enganchado, ISO 13850), salta una
+ventana con el botón LIBERAR. LIBERAR hace lo mismo que `./robot.sh liberar` y que el panel:
+  1. publica /base/emergency_stop/pantalla = false (latcheado)
+  2. llama al servicio /base/emergency_stop/rearmar (std_srvs/Trigger)
+Si la seta se vuelve a presionar, o el robot queda libre por otro lado, la ventana se cierra sola.
+"Seguir detenido" la cierra sin liberar; vuelve a salir la próxima vez que se suelte la seta.
+"""
+import signal
+import threading
+import tkinter as tk
+
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
+from std_msgs.msg import Bool
+from std_srvs.srv import Trigger
+
+
+class Aviso(Node):
+    def __init__(self):
+        super().__init__('aviso_parada')
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.pantalla_pub = self.create_publisher(Bool, '/base/emergency_stop/pantalla', latched)
+        self.rearmar_cli = self.create_client(Trigger, '/base/emergency_stop/rearmar')
+        self.parada = None  # /base/emergency_stop: parada efectiva
+        self.seta = None    # /base/emergency_stop/seta: seta presionada ahora
+        self.create_subscription(Bool, '/base/emergency_stop', self.on_parada, latched)
+        self.create_subscription(Bool, '/base/emergency_stop/seta', self.on_seta, latched)
+
+    def on_parada(self, m):
+        self.parada = m.data
+
+    def on_seta(self, m):
+        self.seta = m.data
+
+    def liberar(self, al_terminar):
+        self.pantalla_pub.publish(Bool(data=False))
+        if not self.rearmar_cli.service_is_ready():
+            al_terminar(False, 'El driver no responde al rearme')
+            return
+        fut = self.rearmar_cli.call_async(Trigger.Request())
+        fut.add_done_callback(lambda f: al_terminar(
+            *((f.result().success, f.result().message) if f.result() else
+              (False, 'Falló la llamada al rearme'))))
+
+
+class Ventana:
+    def __init__(self, ros):
+        self.ros = ros
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.win = None
+        self.seta_prev = None
+        self.descartada = False  # "Seguir detenido": no volver a mostrar hasta otro ciclo de seta
+        self.root.after(200, self.revisar)
+
+    def revisar(self):
+        seta, parada = self.ros.seta, self.ros.parada
+        if seta and self.seta_prev is not True:
+            self.descartada = False          # nueva presión: se vuelve a avisar al soltar
+        hay_que_liberar = seta is False and parada is True
+        if hay_que_liberar and not self.descartada and self.win is None:
+            self.mostrar()
+        elif not hay_que_liberar and self.win is not None:
+            self.cerrar()
+        self.seta_prev = seta
+        self.root.after(200, self.revisar)
+
+    def mostrar(self):
+        w = self.win = tk.Toplevel(self.root, bg='#f57c00')
+        w.title('MILO: parada de emergencia')
+        w.attributes('-topmost', True)
+        w.protocol('WM_DELETE_WINDOW', self.seguir_detenido)
+        tk.Label(w, text='Seta soltada', font=('Sans', 26, 'bold'), bg='#f57c00',
+                 fg='white').pack(padx=40, pady=(30, 5))
+        tk.Label(w, text='El robot sigue DETENIDO.\n¿Liberar la parada de emergencia?',
+                 font=('Sans', 15), bg='#f57c00', fg='white').pack(padx=40, pady=5)
+        self.estado = tk.Label(w, text='', font=('Sans', 12), bg='#f57c00', fg='white')
+        self.estado.pack()
+        fila = tk.Frame(w, bg='#f57c00')
+        fila.pack(padx=30, pady=(10, 30))
+        tk.Button(fila, text='LIBERAR', font=('Sans', 20, 'bold'), bg='#2e7d32', fg='white',
+                  activebackground='#388e3c', width=10, height=2,
+                  command=self.liberar).pack(side='left', padx=10)
+        tk.Button(fila, text='Seguir detenido', font=('Sans', 14), width=14, height=2,
+                  command=self.seguir_detenido).pack(side='left', padx=10)
+        w.update_idletasks()
+        x = (w.winfo_screenwidth() - w.winfo_width()) // 2
+        y = (w.winfo_screenheight() - w.winfo_height()) // 3
+        w.geometry(f'+{x}+{y}')
+        w.lift()
+        w.focus_force()
+
+    def cerrar(self):
+        if self.win is not None:
+            self.win.destroy()
+            self.win = None
+
+    def seguir_detenido(self):
+        self.descartada = True
+        self.cerrar()
+
+    def liberar(self):
+        self.estado.config(text='Liberando...')
+        self.ros.liberar(lambda ok, msg: self.root.after(0, self.fin, ok, msg))
+
+    def fin(self, ok, msg):
+        if ok:
+            self.ros.get_logger().info(f'Parada liberada desde la ventana: {msg}')
+            self.cerrar()
+        elif self.win is not None:
+            self.estado.config(text=f'NO se liberó: {msg}')
+
+
+def main():
+    rclpy.init()
+    ros = Aviso()
+    threading.Thread(target=rclpy.spin, args=(ros,), daemon=True).start()
+    v = Ventana(ros)
+    # Tk no deja pasar Ctrl+C mientras espera eventos: cerrar con SIGINT/SIGTERM (al parar el launch).
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: v.root.after(0, v.root.quit))
+    try:
+        v.root.mainloop()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        ros.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

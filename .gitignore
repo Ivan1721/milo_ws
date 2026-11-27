@@ -35,3 +35,14 @@ ros2_ws/resultados/objetos/
 # Respaldos de lo que traía grabado un Arduino antes de cargarle otro programa (.hex de toda la
 # memoria, ~600 kB): se guardan en el PC, no en git.
 firmware/respaldos/
+
+# Carpeta jetson/ (stack de mapeo y navegación del equipo, corre nativo en la Jetson; ver
+# jetson/README_FUSION.md). El tf2_ros parchado se compila ahí mismo: no va al repo.
+jetson/parches/build/
+jetson/parches/install/
+jetson/parches/log/
+# Grafos de slam_toolbox de cada mapa (.posegraph/.data, 7-20 MB cada uno): solo sirven para
+# seguir mapeando sobre un mapa viejo. Para navegar bastan el .pgm y el .yaml, que sí se guardan.
+jetson/mapas/*.posegraph
+jetson/mapas/*.data
+*.log

@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Ubica a MILO en el mapa comparando el scan actual con TODO el mapa y se lo pasa a AMCL.
+
+Sirve cuando AMCL arranca en (0, 0) o se pierde (por ejemplo, si el driver se reinicia y la
+odometría vuelve a cero). Con la navegación corriendo (`./robot.sh navegar`), en otra terminal:
+
+    ./robot.sh ubicar            # busca, muestra los 3 mejores candidatos y publica el mejor
+    ./robot.sh ubicar --solo-ver # busca y muestra, sin publicar nada
+
+Cómo: campo de distancias a las paredes del mapa; para cada celda libre (cada 15 cm, fuera de las
+zonas de vidrio) y cada 6° de giro, cuánto calzan los puntos del /scan_filtered con las paredes.
+El mejor se refina a 5 cm / 2°. Tarda ~1-3 min en la Jetson.
+
+OJO: si el 1.º y el 2.º candidato tienen puntaje parecido (lugares que se ven iguales, pasillos
+repetidos), NO publica: hay que elegir a mano con "2D Pose Estimate" en RViz, o usar --forzar.
+"""
+import argparse
+import math
+import os
+import time
+
+import cv2
+import numpy as np
+import rclpy
+import yaml
+from geometry_msgs.msg import PoseWithCovarianceStamped
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import LaserScan
+
+LASER_X = 0.408  # posición del lidar en base_footprint (x), girado 180° (ver filtro_lidar.yaml)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('mapa_yaml')
+    ap.add_argument('--solo-ver', action='store_true', help='no publicar /initialpose')
+    ap.add_argument('--forzar', action='store_true', help='publicar aunque haya ambigüedad')
+    a = ap.parse_args()
+
+    yml = os.path.abspath(os.path.expanduser(a.mapa_yaml))
+    info = yaml.safe_load(open(yml))
+    res = info['resolution']
+    ox, oy = info['origin'][:2]
+    img = cv2.imread(os.path.join(os.path.dirname(yml), info['image']), cv2.IMREAD_UNCHANGED)
+    H, W = img.shape
+    occ = (img < 50).astype(np.uint8)
+    dist = cv2.distanceTransform(1 - occ, cv2.DIST_L2, 5) * res
+    ok = img >= 250
+    keep = os.path.splitext(yml)[0] + '_keepout.pgm'
+    if os.path.exists(keep):
+        ok &= cv2.imread(keep, cv2.IMREAD_UNCHANGED) >= 250
+
+    rclpy.init()
+    n = rclpy.create_node('ubicar_milo')
+    d = {}
+    n.create_subscription(LaserScan, '/scan_filtered', lambda m: d.setdefault('s', m),
+                          qos_profile_sensor_data)
+    print('[ubicar] esperando /scan_filtered ...')
+    t0 = time.time()
+    while 's' not in d:
+        rclpy.spin_once(n, timeout_sec=0.2)
+        if time.time() - t0 > 10:
+            raise SystemExit('[ubicar] No llega /scan_filtered: ¿está corriendo ./robot.sh navegar?')
+    s = d['s']
+    ang = s.angle_min + np.arange(len(s.ranges)) * s.angle_increment
+    r = np.array(s.ranges)
+    v = np.isfinite(r) & (r > 0.2) & (r < 10.0)
+    ang, r = ang[v][::2], r[v][::2]
+    px = LASER_X - r * np.cos(ang)
+    py = -r * np.sin(ang)
+
+    def puntaje(x, y, th):
+        c, si = math.cos(th), math.sin(th)
+        wx = x + c * px - si * py
+        wy = y + si * px + c * py
+        i = ((wx - ox) / res).astype(int)
+        j = (H - 1 - (wy - oy) / res).astype(int)
+        m = (i >= 0) & (i < W) & (j >= 0) & (j < H)
+        dd = np.full(len(px), 1.0)
+        dd[m] = dist[j[m], i[m]]
+        return float(np.mean(np.exp(-dd ** 2 / (2 * 0.1 ** 2))))
+
+    print(f'[ubicar] {len(px)} puntos del scan; buscando en todo el mapa ...')
+    jj, ii = np.where(ok)
+    sel = (jj % 3 == 0) & (ii % 3 == 0)
+    jj, ii = jj[sel], ii[sel]
+    ths = np.radians(np.arange(0, 360, 6))
+    mejores = []
+    for x, y in zip(ox + ii * res, oy + (H - 1 - jj) * res):
+        sc = [puntaje(x, y, t) for t in ths]
+        k = int(np.argmax(sc))
+        mejores.append((sc[k], x, y, ths[k]))
+    mejores.sort(reverse=True)
+    cands = []
+    for b in mejores:
+        if all(math.hypot(b[1] - c[1], b[2] - c[2]) > 1.0 for c in cands):
+            cands.append(b)
+        if len(cands) == 3:
+            break
+    fin = []
+    for sc, x, y, t in cands:
+        for _ in range(3):
+            for dx in (-.05, 0, .05):
+                for dy in (-.05, 0, .05):
+                    for dt in np.radians([-2, 0, 2]):
+                        s2 = puntaje(x + dx, y + dy, t + dt)
+                        if s2 > sc:
+                            sc, x, y, t = s2, x + dx, y + dy, t + dt
+        fin.append((sc, x, y, t))
+    fin.sort(reverse=True)
+    for k, (sc, x, y, t) in enumerate(fin, 1):
+        print(f'[ubicar] {k}. x={x:.2f} y={y:.2f} yaw={math.degrees(t):.0f}°  calce {sc * 100:.0f}%')
+
+    sc, x, y, t = fin[0]
+    claro = sc >= 0.6 and (len(fin) < 2 or sc - fin[1][0] >= 0.1)
+    if a.solo_ver:
+        return
+    if not claro and not a.forzar:
+        print('[ubicar] Resultado AMBIGUO: no publico. Usa "2D Pose Estimate" en RViz '
+              '(o --forzar si sabes que el 1.º es el correcto).')
+        return
+    pub = n.create_publisher(PoseWithCovarianceStamped, '/initialpose', 10)
+    t0 = time.time()
+    while pub.get_subscription_count() == 0 and time.time() - t0 < 5:
+        rclpy.spin_once(n, timeout_sec=0.2)
+    msg = PoseWithCovarianceStamped()
+    msg.header.frame_id = 'map'
+    msg.pose.pose.position.x = x
+    msg.pose.pose.position.y = y
+    msg.pose.pose.orientation.z = math.sin(t / 2)
+    msg.pose.pose.orientation.w = math.cos(t / 2)
+    cov = [0.0] * 36
+    cov[0] = cov[7] = 0.04
+    cov[35] = 0.02
+    msg.pose.covariance = cov
+    time.sleep(1.5)  # que termine el descubrimiento: si no, AMCL a veces no la recibe
+    for _ in range(2):
+        msg.header.stamp = n.get_clock().now().to_msg()
+        pub.publish(msg)
+        time.sleep(1.0)
+    print(f'[ubicar] Pose enviada a AMCL: x={x:.2f} y={y:.2f} yaw={math.degrees(t):.0f}°')
+
+
+if __name__ == '__main__':
+    main()

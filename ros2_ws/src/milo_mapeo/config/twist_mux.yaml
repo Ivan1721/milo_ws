@@ -1,0 +1,15 @@
+# twist_mux: gana el de MAYOR prioridad que haya publicado hace menos de "timeout" segundos.
+#   teleop (teclado, /cmd_vel_teleop) -> 100: tocar una tecla le quita el control a Nav2 (0.5 s)
+#   navegación (/cmd_vel_nav_seguro, ya pasó por el collision_monitor) -> 10
+# Salida: /cmd_vel -> base_driver_node.
+twist_mux:
+  ros__parameters:
+    topics:
+      navegacion:
+        topic: /cmd_vel_nav_seguro
+        timeout: 0.5
+        priority: 10
+      teleop:
+        topic: /cmd_vel_teleop
+        timeout: 0.5
+        priority: 100

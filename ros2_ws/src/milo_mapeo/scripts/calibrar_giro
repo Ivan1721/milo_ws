@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Calibra la separación efectiva de las ruedas (y revisa el lidar) girando 360° en el sitio.
+
+Uso (robot en un sitio despejado, con paredes/objetos alrededor, el mapeo corriendo):
+    ros2 run milo_mapeo calibrar_giro            # una vuelta a la izquierda y otra a la derecha
+    ros2 run milo_mapeo calibrar_giro --w 0.25 --vueltas 1
+
+Qué hace:
+  1. Guarda el scan inicial con el robot quieto.
+  2. Gira en el sitio publicando /cmd_vel (w constante) hasta que la ODOMETRÍA marca 360°.
+     Mientras gira, sigue el giro REAL con ICP entre scans (keyframes cada ~15°).
+  3. Para, espera y hace ICP del scan final contra el inicial (los dos quietos): eso da el giro
+     real exacto = 360° + residuo.
+  4. separación_nueva = separación_actual * giro_odom / giro_lidar
+     (odom calcula yaw = (d_der - d_izq) / separación; el lidar da el yaw verdadero).
+  5. Con el desplazamiento del lidar en cada keyframe estima la distancia del lidar al centro de
+     giro y el yaw de montaje del frame laser (supone el lidar sobre el eje del robot, y = 0).
+
+Seguridad: la seta frena como siempre; Ctrl+C manda velocidad 0; tope de tiempo por vuelta.
+No mezclar con el teleop pulsando teclas a la vez.
+"""
+import argparse
+import math
+import sys
+import time
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import Twist
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from scipy.spatial import cKDTree
+from sensor_msgs.msg import LaserScan
+
+
+def yaw_de(q):
+    return math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+
+
+def puntos(scan, rmax=8.0):
+    r = np.asarray(scan.ranges, dtype=float)
+    a = scan.angle_min + np.arange(len(r)) * scan.angle_increment
+    ok = np.isfinite(r) & (r > 0.2) & (r < rmax)
+    return np.c_[r[ok] * np.cos(a[ok]), r[ok] * np.sin(a[ok])]
+
+
+def rot(th):
+    c, s = math.cos(th), math.sin(th)
+    return np.array([[c, -s], [s, c]])
+
+
+def icp(src, dst, th0=0.0, t0=(0.0, 0.0), iters=60):
+    """Transforma src (scan nuevo) sobre dst (referencia): dst ≈ R(th) src + t. Devuelve th, t, rms, frac."""
+    tree = cKDTree(dst)
+    th, t = th0, np.array(t0, dtype=float)
+    dmax = 0.5
+    for i in range(iters):
+        p = src @ rot(th).T + t
+        d, idx = tree.query(p)
+        m = d < dmax
+        if m.sum() < 30:
+            return None
+        a, b = src[m], dst[idx[m]]
+        ca, cb = a.mean(0), b.mean(0)
+        H = (a - ca).T @ (b - cb)
+        th_new = math.atan2(H[0, 1] - H[1, 0], H[0, 0] + H[1, 1])
+        t_new = cb - rot(th_new) @ ca
+        cambio = abs(th_new - th) + np.linalg.norm(t_new - t)
+        th, t = th_new, t_new
+        dmax = max(0.1, dmax * 0.8)
+        if cambio < 1e-6 and i > 5:
+            break
+    p = src @ rot(th).T + t
+    d, _ = tree.query(p)
+    m = d < 0.1
+    return th, t, float(np.sqrt(np.mean(d[m] ** 2))) if m.any() else 9.9, float(m.mean())
+
+
+class Calib(Node):
+    def __init__(self):
+        super().__init__('calibrar_giro')
+        self.scan = None
+        self.odom_yaw = None
+        self.create_subscription(LaserScan, '/scan_filtered', self.on_scan, qos_profile_sensor_data)
+        self.create_subscription(Odometry, '/base/odom', self.on_odom, 20)
+        self.pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.sep = None
+
+    def on_scan(self, m):
+        self.scan = m
+
+    def on_odom(self, m):
+        self.odom_yaw = yaw_de(m.pose.pose.orientation)
+
+    def esperar(self, seg):
+        t = time.time()
+        while time.time() - t < seg:
+            rclpy.spin_once(self, timeout_sec=0.02)
+
+    def cmd(self, w):
+        tw = Twist()
+        tw.angular.z = float(w)
+        self.pub.publish(tw)
+
+    def scan_quieto(self):
+        """Promedio no: el scan más reciente tras esperar quieto."""
+        self.esperar(1.5)
+        return puntos(self.scan)
+
+    def vuelta(self, w, vueltas, tmax):
+        print(f'\n=== Vuelta {"izquierda (+)" if w > 0 else "derecha (-)"}: w = {w:+.2f} rad/s ===')
+        ref0 = self.scan_quieto()
+        y_prev = self.odom_yaw
+        odom_acum = 0.0
+        objetivo = 2 * math.pi * vueltas
+        kf, kf_yaw = ref0, 0.0          # keyframe y su yaw lidar acumulado
+        lidar_acum = 0.0
+        ultimo = None                   # yaw del último scan contra el keyframe
+        desplaz = []                    # (dtheta, t) de cada keyframe, para el lidar
+        stamp_prev = None
+        t0 = time.time()
+        signo_ok = None
+        while odom_acum * np.sign(w) < objetivo:
+            if time.time() - t0 > tmax:
+                self.cmd(0)
+                print('Tope de tiempo: ¿la seta está puesta o el robot no gira?')
+                return None
+            self.cmd(w)
+            rclpy.spin_once(self, timeout_sec=0.02)
+            y = self.odom_yaw
+            odom_acum += math.atan2(math.sin(y - y_prev), math.cos(y - y_prev))
+            y_prev = y
+            if self.scan is None or self.scan.header.stamp == stamp_prev:
+                continue
+            stamp_prev = self.scan.header.stamp
+            p = puntos(self.scan)
+            guess = (ultimo if ultimo is not None else 0.0)
+            r = icp(p, kf, th0=guess, t0=(0.0, 0.0))
+            if r is None:
+                continue
+            th, t, rms, frac = r
+            ultimo = th
+            if abs(th) > math.radians(15):  # nuevo keyframe
+                desplaz.append((th, t.copy()))
+                kf_yaw += th
+                kf, ultimo = p, 0.0
+            lidar_acum = kf_yaw + (ultimo or 0.0)
+            if signo_ok is None and abs(odom_acum) > math.radians(25):
+                signo_ok = np.sign(lidar_acum) == np.sign(odom_acum)
+                if not signo_ok:
+                    self.cmd(0)
+                    print(f'!! El lidar gira AL REVÉS que la odometría (odom {math.degrees(odom_acum):+.0f}°, '
+                          f'lidar {math.degrees(lidar_acum):+.0f}°): el scan está espejado '
+                          '(parámetro "inverted" del rplidar) o las ruedas tienen el signo cambiado.')
+                    return None
+            sys.stdout.write(f'\r  odom {math.degrees(odom_acum):+7.1f}°   lidar {math.degrees(lidar_acum):+7.1f}°   ')
+            sys.stdout.flush()
+        # frenar y medir el cierre quieto
+        for _ in range(20):
+            self.cmd(0)
+            self.esperar(0.05)
+        fin = self.scan_quieto()  # espera quieto y toma el scan final
+        y = self.odom_yaw         # lo que giró mientras frenaba
+        odom_acum += math.atan2(math.sin(y - y_prev), math.cos(y - y_prev))
+        # yaw real: el acumulado ICP sirve para saber cuántas vueltas; el cierre da el residuo exacto
+        resid_guess = lidar_acum - objetivo * np.sign(w)
+        r = icp(fin, ref0, th0=resid_guess)
+        print()
+        if r is None:
+            print('ICP de cierre falló (pocos puntos en común).')
+            return None
+        th_c, t_c, rms, frac = r
+        vueltas_enteras = round((lidar_acum - th_c) / (2 * math.pi))
+        lidar_total = 2 * math.pi * vueltas_enteras + th_c
+        print(f'  cierre: residuo {math.degrees(th_c):+.2f}°, desplazamiento lidar {np.linalg.norm(t_c) * 100:.1f} cm, '
+              f'rms {rms * 100:.1f} cm, puntos que encajan {frac * 100:.0f}%')
+        print(f'  giro odometría {math.degrees(odom_acum):+.1f}°   giro real (lidar) {math.degrees(lidar_total):+.1f}°   '
+              f'(ICP acumulado {math.degrees(lidar_acum):+.1f}°)')
+        return odom_acum, lidar_total, desplaz, frac
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--w', type=float, default=0.3, help='velocidad de giro [rad/s]')
+    ap.add_argument('--vueltas', type=float, default=1.0)
+    ap.add_argument('--sep', type=float, default=0.346, help='wheel_separation que usa el driver ahora')
+    ap.add_argument('--solo', choices=['izq', 'der'], default=None)
+    a = ap.parse_args(rclpy.utilities.remove_ros_args(sys.argv)[1:])
+    rclpy.init()
+    n = Calib()
+    try:
+        print('Esperando scan y odometría...')
+        t = time.time()
+        while (n.scan is None or n.odom_yaw is None) and time.time() - t < 10:
+            rclpy.spin_once(n, timeout_sec=0.1)
+        if n.scan is None or n.odom_yaw is None:
+            print('No llegan /scan_filtered o /base/odom.')
+            return
+        tmax = 2 * math.pi * a.vueltas / abs(a.w) * 2.0 + 10
+        res = []
+        sentidos = {'izq': [abs(a.w)], 'der': [-abs(a.w)], None: [abs(a.w), -abs(a.w)]}[a.solo]
+        for w in sentidos:
+            r = n.vuelta(w, a.vueltas, tmax)
+            if r is None:
+                return
+            res.append(r)
+        print('\n=== Resultado ===')
+        seps = []
+        for odom, lidar, desplaz, frac in res:
+            s = a.sep * odom / lidar
+            seps.append(s)
+            print(f'  odom {math.degrees(odom):+.1f}° / lidar {math.degrees(lidar):+.1f}°  -> separación {s:.4f} m')
+        sep = float(np.mean(seps))
+        print(f'  wheel_separation actual {a.sep:.4f} m  ->  NUEVA {sep:.4f} m  ({(sep / a.sep - 1) * 100:+.1f} %)')
+        # Lidar: en cada keyframe, el lidar (a distancia d del centro de giro) se traslada una cuerda
+        # 2 d sin(dθ/2). Con el lidar sobre el eje (y=0) y yaw φ del frame laser respecto a base:
+        # dirección de la traslación en el frame laser = π/2 - φ + dθ/2 (para giro +).
+        ds, phis = [], []
+        for odom, lidar, desplaz, frac in res:
+            for th, tt in desplaz:
+                # ICP: keyframe ≈ R(th)·nuevo + tt  ->  tt = origen del lidar nuevo visto desde el keyframe
+                mov = tt
+                cuerda = np.linalg.norm(mov)
+                if abs(th) < 0.05:
+                    continue
+                ds.append(cuerda / (2 * abs(math.sin(th / 2))))
+                ang = math.atan2(mov[1], mov[0]) - th / 2
+                phi = math.pi / 2 * np.sign(th) - ang
+                phis.append(math.atan2(math.sin(phi), math.cos(phi)))
+        if ds:
+            d = float(np.median(ds))
+            phi = math.atan2(np.median(np.sin(phis)), np.median(np.cos(phis)))
+            print(f'  lidar: distancia al centro de giro {d:.3f} m (URDF 0.408)   '
+                  f'yaw del frame laser {math.degrees(phi):+.1f}° (URDF 180°)   [{len(ds)} keyframes]')
+    except KeyboardInterrupt:
+        print('\nInterrumpido.')
+    finally:
+        for _ in range(10):
+            n.cmd(0)
+            time.sleep(0.02)
+        n.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()
