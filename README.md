@@ -261,6 +261,11 @@ reconoce el modelo; ver «Objetos sobre la mesa» en `BRAZO.md`.
 Orden para probar todo el brazo en un PC nuevo, hasta llevar la pinza a la manija o a la taza
 (con las poses de partida): [`docs/prueba_desde_cero.md`](docs/prueba_desde_cero.md).
 
+**Con el robot real**, el paso a paso (qué enchufar, `./robot.sh sensores`, control de Xbox,
+ruedas y lidar, cámara, calibrar y mover el brazo, todo junto y con los otros grupos) está en
+[`docs/prueba_robot_real.md`](docs/prueba_robot_real.md); el borrador de la prueba de micrófono y
+parlantes, en [`docs/prueba_audio_borrador.md`](docs/prueba_audio_borrador.md).
+
 >  Los límites de las articulaciones del brazo son **provisorios**. No usar con el brazo real
 > hasta medirlos.
 

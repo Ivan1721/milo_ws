@@ -5,6 +5,7 @@
 #   ./robot.sh teleop        (otra terminal) manejar a Milo con el teclado
 #   ./robot.sh mapa [nombre] (otra terminal) guardar el mapa  (default: milo_AAAAMMDD_HHMM)
 #   ./robot.sh rviz          abrir RViz aparte (en el portátil de Milo o en otro PC de la red)
+#   ./robot.sh sensores      EMPEZAR AQUÍ: dice qué hay enchufado (ruedas, lidar, Arduino, cámara, Xbox) y guarda los puertos
 #   ./robot.sh puertos       lista los puertos USB conectados (para docker/udev)
 #   ./robot.sh shell         terminal dentro del contenedor
 #   ./robot.sh build         recompilar el workspace
@@ -14,12 +15,16 @@
 #   ./robot.sh camara [alineada:=true] [deteccion:=true]   solo la cámara de la pinza (+ detección YOLOE en vivo)
 #   ./robot.sh brazo [rviz:=false] [moveit:=false sliders:=true]   brazo real: Arduino Mega + MoveIt o sliders
 #   ./robot.sh brazo-pc      TODO el brazo: driver en la Orin por IP + MoveIt, sliders, grabar/reproducir y cámara
+#   ./robot.sh xbox [solo_brazo]   control de Xbox: brazo + garra + ruedas (el teleop del equipo), todo en este PC
+#   ./robot.sh equipo [...]  mapeo y navegación DEL EQUIPO (lo de la Jetson): equipo | equipo mapa <n> | equipo navegar <mapa> | equipo ayuda
+#   ./robot.sh todo [navegar [mapa]]   TODO MILO en este PC: ruedas + lidar + mapeo (o navegación) del equipo + brazo + cámara
+#   ./robot.sh revisar       (otra terminal) dice si de verdad llegan ruedas, lidar y mapa del mapeo/navegación del equipo
 #   ./robot.sh imagen        reconstruir la imagen de Docker (después de cambiar algo en docker/)
 #
 # Puertos (por defecto /dev/rplidar y /dev/hoverboard, ver docker/udev/README.md). Sin udev:
 #   LIDAR=/dev/ttyUSB0 HOVER=/dev/ttyUSB1 ./robot.sh
 set -e
-# (Las líneas 2-20 de arriba son la ayuda que imprime "sed -n '2,20p'" si escribes una opción
+# (Las líneas 2-25 de arriba son la ayuda que imprime "sed -n '2,25p'" si escribes una opción
 #  que no existe. Los comentarios explicativos van desde aquí.)
 #
 # "set -e": si un comando falla, el script se detiene.
@@ -29,6 +34,17 @@ source docker/lib.sh
 
 # Puertos serie. ${LIDAR:-/dev/rplidar} = usa la variable LIDAR si la escribiste antes del comando
 # (LIDAR=/dev/ttyUSB0 ./robot.sh); si no, /dev/rplidar (nombre fijo que crean las reglas udev).
+# Antes de los valores por defecto: los puertos que guardó "./robot.sh sensores" en
+# docker/puertos.env (HOVER=..., LIDAR=..., ARDUINO=..., por puerto físico del PC). Solo se usa
+# cada uno si no lo escribiste tú antes del comando y si ese puerto sigue existiendo (si moviste
+# un cable ya no existe, y más abajo se vuelve a buscar solo).
+if [ -f docker/puertos.env ]; then
+  while IFS='=' read -r clave valor; do
+    case "$clave" in
+      HOVER|LIDAR|ARDUINO) [ -z "${!clave:-}" ] && [ -e "$valor" ] && export "$clave=$valor" ;;
+    esac
+  done < docker/puertos.env
+fi
 LIDAR="${LIDAR:-/dev/rplidar}"
 HOVER="${HOVER:-/dev/hoverboard}"
 # Arduino Mega del brazo (firmware/brazo_mega): /dev/arduino_brazo con la regla udev.
@@ -48,6 +64,13 @@ if [ -n "$DISPLAY" ]; then RVIZ="${RVIZ:-true}"; else RVIZ="${RVIZ:-false}"; fi
 
 # Primer "case": opciones que NO necesitan el contenedor en modo robot.
 case "$1" in
+  sensores)
+    # Qué hay enchufado y dónde: ruedas, lidar, Arduino del brazo, cámara de la pinza, webcam y
+    # control de Xbox, en una tabla (OK / -- con la causa más probable). Los tres puertos serie
+    # quedan guardados en docker/puertos.env y los demás comandos los usan solos: no hace falta
+    # reglas udev ni escribir HOVER=... LIDAR=... cada vez. Tarda unos 5 s (escucha cada puerto);
+    # no abre el Arduino (lo reiniciaría). Correrlo de nuevo si se cambian los cables de lugar.
+    exec python3 docker/detectar_puertos.py --informe --guardar docker/puertos.env ;;
   puertos)
     # Recorre todos los puertos serie USB conectados (ttyUSB = adaptadores tipo CP2102/CH340,
     # ttyACM = placas tipo Arduino) y muestra sus datos de fábrica para las reglas udev.
@@ -174,9 +197,156 @@ case "$1" in
     else echo "[milo] La cámara de la pinza no está enchufada a este PC: sigo sin cámara."; fi
     $DC exec ros bash -ic "ros2 launch andesrobot_arm brazo_real.launch.py parte:=pc rviz:=$RVIZ sliders:=true rutina:=true camara_usb:=$camara_usb $*" ;;
   # Sin palabra: sigue abajo a levantar a Milo.
+  xbox)
+    # Teleop con el control de Xbox, el mismo que el equipo usa en la Jetson (ícono "MILO teleop"):
+    # joystick derecho + RT = brazo y garra (A cambia de articulación), joystick izquierdo + LB =
+    # ruedas, Y = home, B = parar todo. Corre en ESTE PC, dentro del contenedor, con el Arduino del
+    # brazo y el hoverboard enchufados aquí (script: drivers/brazo_driver/scripts/milo_teleop.sh).
+    #   - SIN seta de emergencia (SETA=-1): la seta se lee por un pin de la Jetson, que aquí no
+    #     existe. Para parar: botón B, soltar RT/LB, o cortar la energía.
+    #   - Ruedas: solo si existe $HOVER (por defecto /dev/hoverboard). Sin regla udev:
+    #     HOVER=/dev/ttyUSB1 ./robot.sh xbox. Si no existe, abre solo el brazo y avisa.
+    #   - No puede correr a la vez que brazo / brazo-pc: los dos abren el puerto del Arduino.
+    #   - El control tiene que estar conectado a este PC (USB o Bluetooth -> /dev/input/js0).
+    # Sin HOVER=... y sin /dev/hoverboard: buscar el hoverboard escuchando los puertos.
+    if [ ! -e "$HOVER" ] && [ "$2" != solo_brazo ]; then
+      echo "[milo] Buscando el hoverboard (unos 3 s)..."
+      LIDAR_ANTES="$LIDAR"; eval "$(python3 docker/detectar_puertos.py)"; LIDAR="$LIDAR_ANTES"
+      [ -n "$HOVER" ] || { echo "[milo] No encontré el hoverboard (¿encendido?): sigo solo con el brazo."; HOVER=/dev/hoverboard; }
+    fi
+    milo_up
+    shift
+    exec $DC exec -e HOVER="$HOVER" -e SETA="${SETA:--1}" ros bash -ic \
+      "/ros2_ws/src/drivers/brazo_driver/scripts/milo_teleop.sh $*" ;;
+  revisar)
+    # ¿Está andando DE VERDAD el mapeo o la navegación del equipo? Escucha 8 s y dice qué llega:
+    # ruedas (/base/odom), lidar (/scan), filtro y mapa (jetson/revisar.py). Que los procesos
+    # estén abiertos no alcanza: con el lidar en un hub sin fuente quedó abierto pero mudo.
+    milo_need_running
+    shift
+    exec $DC exec ros bash -ic "python3 /jetson/revisar.py $*" ;;
+  equipo|mapear|navegar|ubicar|vidrios)
+    # Mapeo y navegación DEL EQUIPO de navegación: el mismo robot.sh que se usa en la Jetson
+    # (jetson/robot.sh: milo_mapeo + hoverboard_bridge + rplidar_ros + slam_toolbox + Nav2),
+    # corriendo dentro del contenedor de este PC. Todo lo que venga después de "equipo" se le pasa
+    # tal cual, así que los comandos son los de la Jetson:
+    #   ./robot.sh equipo                  levanta MILO y empieza a mapear   (atajo: ./robot.sh mapear)
+    #   ./robot.sh equipo teleop           manejar: Xbox (LB + stick izq.) o teclado
+    #   ./robot.sh equipo mapa <nombre>    guardar el mapa en jetson/mapas/
+    #   ./robot.sh equipo navegar [mapa]   navegación autónoma (AMCL + Nav2)  (atajo: ./robot.sh navegar)
+    #   ./robot.sh equipo ubicar [mapa]    ubicar a MILO en el mapa           (atajo: ./robot.sh ubicar)
+    #   ./robot.sh equipo vidrios [mapa]   zonas prohibidas por vidrio        (atajo: ./robot.sh vidrios)
+    #   ./robot.sh equipo driver | detener | panel | rviz | ayuda
+    # OJO: "./robot.sh mapa" y "./robot.sh nav" (sin "equipo") son los del stack propio del repo
+    # (andesrobot_slam / andesrobot_navigation), con otros mapas; no mezclarlos.
+    # Diferencias con la Jetson:
+    #   - SIN seta de emergencia (MILO_SETA_LINEA=-1): se lee por un pin de la Jetson. Para parar:
+    #     soltar LB, Ctrl+C, ./robot.sh equipo detener, o cortar la energía. Con SETA=144 se activa.
+    #   - Puertos: si no pasas HOVER=... LIDAR=..., se detectan solos (docker/detectar_puertos.py:
+    #     los dos adaptadores son idénticos y ttyUSB0/1 se intercambian al reenchufar).
+    #   - Sin el tf2_ros parchado (jetson/parches): la imagen trae otra versión de tf2_ros. Si RViz
+    #     o AMCL se congelan, es ese problema conocido (ver jetson/parches/README.md).
+    [ "$1" = equipo ] && shift
+    [ "$1" = mapear ] && shift
+    case "${1:-}" in
+      ""|navegar|driver|panel)
+        # Estos abren los puertos (el panel, al pulsar sus botones): usar los que diste, o
+        # detectarlos escuchando cada uno.
+        if [ ! -e "$HOVER" ] || [ ! -e "$LIDAR" ]; then
+          echo "[milo] Buscando el hoverboard y el lidar (unos 3 s)..."
+          eval "$(python3 docker/detectar_puertos.py)"
+          [ -n "$HOVER" ] || echo "[milo] No encontré el HOVERBOARD: ¿está ENCENDIDO? (se apaga solo a los minutos sin uso)"
+          [ -n "$LIDAR" ] || echo "[milo] No encontré el RPLIDAR: desenchúfalo y enchúfalo DIRECTO al PC (en un hub sin fuente se cae al arrancar el motor)."
+          # Mapear y navegar necesitan los dos; el driver solo, las ruedas; el panel abre igual.
+          case "${1:-}" in
+            ""|navegar) { [ -n "$HOVER" ] && [ -n "$LIDAR" ]; } || { echo "[milo] Sin eso no se puede mapear ni navegar. No lanzo nada."; exit 1; } ;;
+            driver) [ -n "$HOVER" ] || exit 1 ;;
+          esac
+        fi ;;
+    esac
+    milo_up
+    # Al mapear o navegar: a los 20 s, revisar sola que lleguen las ruedas, el lidar y el mapa, y
+    # decirlo en esta misma terminal (jetson/revisar.py). "-T" = sin terminal propia. REVISAR=no
+    # lo apaga. Va en segundo plano porque el "exec" de abajo se queda con esta terminal.
+    case "${1:-}" in
+      ""|navegar)
+        [ "${REVISAR:-si}" = si ] && ( sleep 20
+          echo; echo "[milo] ===== Revisión automática (./robot.sh revisar la repite) ====="
+          $DC exec -T ros bash -ic "python3 /jetson/revisar.py" 2>&1 | grep -v 'job control\|process group'
+          echo "[milo] ================================================================"; echo ) & ;;
+    esac
+    milo_up
+    exec $DC exec -e HOVER="$HOVER" -e LIDAR="$LIDAR" -e RVIZ="$RVIZ" -e MILO_SETA_LINEA="${SETA:--1}" \
+      -e X="${X:-}" -e Y="${Y:-}" -e YAW="${YAW:-}" ros bash -ic "/jetson/robot.sh $*" ;;
+  todo)
+    # TODO Milo en ESTE PC y en ESTE contenedor, sin la Jetson: ruedas, lidar, mapeo o navegación
+    # del equipo (jetson/robot.sh, lo mismo que "./robot.sh equipo") y el brazo real (MoveIt,
+    # sliders, grabar y reproducir y, si está enchufada, la cámara de la pinza con detección).
+    #   ./robot.sh todo                 mapear + brazo
+    #   ./robot.sh todo navegar [mapa]  navegación autónoma (AMCL + Nav2) + brazo
+    # Enchufado a este PC: hoverboard, RPLIDAR, Arduino del brazo y (opcional) la Gemini.
+    # Qué cambia respecto de correr las dos cosas por separado:
+    #   - UN solo robot_state_publisher, el del brazo (brazo móvil, lift fijo en $LIFT). El del
+    #     equipo (brazo plegado) se apaga con MILO_SIN_RSP=1; si no, el brazo saltaría en RViz
+    #     entre las dos poses y MoveIt usaría la equivocada. Las ruedas igual se ven: el
+    #     robot_state_publisher junta los /joint_states de las ruedas y los del brazo.
+    #   - Con la Gemini enchufada, la webcam del equipo se apaga (MILO_CAMARA=false): la Gemini
+    #     también es una webcam y el nodo del equipo podría quedarse con ella.
+    #   - SIN seta de emergencia (se lee por un pin de la Jetson; este PC no tiene). Para parar:
+    #     Ctrl+C (cierra todo) o cortar los 24 V; tener a mano el corte de energía.
+    #   - Ctrl+C cierra las dos partes. Antes, como siempre: brazo en la pose de arranque y el
+    #     Arduino en 0 (firmware/README.md, paso 9; o "Fijar cero aquí" en los sliders).
+    shift
+    modo="${1:-}"
+    case "$modo" in ""|navegar) ;; *) echo "[milo] Uso: ./robot.sh todo [navegar [mapa]]"; exit 1 ;; esac
+    # 1. Puertos. Ruedas y lidar: los que diste, o detectados escuchando (el Arduino no se abre).
+    if [ ! -e "$HOVER" ] || [ ! -e "$LIDAR" ]; then
+      echo "[milo] Buscando el hoverboard y el lidar (unos 3 s)..."
+      eval "$(python3 docker/detectar_puertos.py)"
+    fi
+    [ -n "$HOVER" ] && [ -e "$HOVER" ] || { echo "[milo] No encontré el HOVERBOARD: ¿está ENCENDIDO?"; exit 1; }
+    [ -n "$LIDAR" ] && [ -e "$LIDAR" ] || { echo "[milo] No encontré el RPLIDAR: enchúfalo DIRECTO al PC."; exit 1; }
+    # Arduino del brazo: /dev/arduino_brazo (udev) o el CH340 cuyo producto es "USB2.0-Serial".
+    arduino_local=""
+    [ -e "$ARDUINO" ] && arduino_local="$ARDUINO"
+    for d in /dev/ttyUSB* /dev/ttyACM*; do
+      [ -n "$arduino_local" ] && break
+      [ -e "$d" ] || continue
+      udevadm info -q property -n "$d" 2>/dev/null | grep -q '^ID_MODEL=USB2.0-Serial$' && arduino_local="$d"
+    done
+    [ -n "$arduino_local" ] || { echo "[milo] No encontré el Arduino del brazo (CH340 USB2.0-Serial). Sin brazo usa ./robot.sh equipo."; exit 1; }
+    # Cámara de la pinza (opcional).
+    camara_usb=false
+    camara_dev="$(lsusb -d 2bc5:0614 | sed -E 's#^Bus ([0-9]+) Device ([0-9]+).*#/dev/bus/usb/\1/\2#')"
+    if [ -n "$camara_dev" ] && [ -w "$camara_dev" ]; then camara_usb=true
+    else echo "[milo] La cámara de la pinza no está (o sin permiso): sigo sin ella."; fi
+    webcam=true; [ "$camara_usb" = true ] && webcam=false
+    echo "[milo] Ruedas: $HOVER | Lidar: $LIDAR | Brazo: $arduino_local | Cámara pinza: $camara_usb"
+    echo "[milo] SIN seta de emergencia: ten a mano el corte de energía."
+    milo_up
+    # 2. Las dos partes en UNA terminal del contenedor: la del equipo en segundo plano ("&"), el
+    #    brazo adelante. El Ctrl+C le llega al brazo; al terminar el brazo (por Ctrl+C o solo), el
+    #    "trap ... EXIT" le manda el mismo Ctrl+C (SIGINT) a TODO el grupo de procesos del equipo
+    #    ("-$equipo": con el control de trabajos de bash, cada trabajo en segundo plano es un grupo
+    #    propio) y "wait" espera a que se apague. OJO: no usar "set +m": sin control de trabajos,
+    #    lo que va en segundo plano nace IGNORANDO SIGINT y sus nodos quedan huérfanos (probado).
+    #    Al navegar se suma el puente de la acción de navegación (puente_nav): el orquestador de
+    #    HRI llama a /nav/navigate_to_pose y el Nav2 del equipo la ofrece como /navigate_to_pose;
+    #    el puente pasa las metas de un nombre al otro. Al mapear no hace falta ("true" = nada).
+    shift || true
+    puente=true
+    [ "$modo" = navegar ] && puente="ros2 run andesrobot_navigation puente_nav"
+    exec $DC exec -e HOVER="$HOVER" -e LIDAR="$LIDAR" -e RVIZ="$RVIZ" -e MILO_SETA_LINEA=-1 \
+      -e MILO_SIN_RSP=1 -e MILO_CAMARA="$webcam" -e X="${X:-}" -e Y="${Y:-}" -e YAW="${YAW:-}" \
+      ros bash -ic "/jetson/robot.sh $modo $* & equipo=\$!
+        $puente & puente=\$!
+        trap 'kill -INT -- -\$equipo -\$puente 2>/dev/null; wait \$equipo' EXIT
+        sleep 3
+        ros2 launch andesrobot_arm brazo_real.launch.py parte:=todo puerto:=$arduino_local \
+          lift:=${LIFT:--0.047} rviz:=$RVIZ sliders:=true rutina:=true camara_usb:=$camara_usb" ;;
   "") ;;
   # Opción desconocida: mostrar ayuda.
-  *) sed -n '2,20p' "$0"; exit 1 ;;
+  *) sed -n '2,25p' "$0"; exit 1 ;;
 esac
 
 # Antes de arrancar, revisar que el lidar y el hoverboard estén conectados.

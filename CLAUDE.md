@@ -32,8 +32,15 @@ extents measured from meshes): 3 of the 4 common objects (Red Bull ~53 mm, Pring
 task (context, what to do, done-when, where to look): read it first and open only the files the
 entry names, instead of the whole report. Update it when a task closes or a new one appears. The
 project skill `.claude/skills/actualizar-informe` maps each kind of change to the docs it touches.
+`docs/comunicaciones/README.md` (2026-11-28) maps every team's nodes/topics/machines with mermaid
+diagrams, the cross-team message table (✅/⚠️/❌) and what's missing (domain 12 vs 7, two
+robot_state_publishers, `/nav/navigate_to_pose` vs Nav2's `/navigate_to_pose`, Vision unconfirmed).
 `docs/dependencias/README.md` compiles every software/driver/hardware dependency by stage (development
 vs deployment) with the versions measured in the image; update it when the Dockerfile or hardware changes.
+`docs/prueba_robot_real.md` (2026-11-29) is the ordered checklist for the REAL robot on one PC
+(safety, `./robot.sh sensores`, Xbox, wheels+lidar, camera, arm zero, routines, `todo`, with HRI),
+each step with "tiene que pasar / si no" and marked when only tested with fake hardware;
+`docs/prueba_audio_borrador.md` is a DRAFT mic/speaker test written from HRI's repo, never run.
 `docs/prueba_desde_cero.md` is the ordered test checklist from an empty PC to the gripper reaching
 the door handle (`manija_node acercar:=true`), including the start pose in front of the handle.
 Keep `ros2_ws/src/` for ROS packages only.
@@ -125,7 +132,7 @@ Packages (`ros2_ws/src/`):
 | `andesrobot_arm` | arm kinematics/IK, `arm_ik_node`, `arm_moveit_node`, `arm_marker_node`, `arm_controllers.yaml`, `arm_sim.launch.py` |
 | `andesrobot_moveit_config` | MoveIt 2 config for the arm: `andesrobot.srdf`, `kinematics.yaml` (KDL), `joint_limits.yaml`, `moveit_controllers.yaml`, `ompl_planning.yaml`, `sensors_3d.yaml` (OctoMap). Config only; launched from `arm_sim.launch.py` |
 | `drivers/hoverboard_hardware_interface` | C++ ros2_control hardware plugin for the real wheels (serial) |
-| `milo_mapeo`, `externos/milo_base_driver` (pkg `hoverboard_bridge`), `externos/rplidar_ros` | the navigation team's own stack for the real robot (Python wheel driver, Slamtec lidar driver, slam_toolbox + Nav2 launches), merged 2026-11-27 from `milo_completo_20261127.zip`; it runs natively on the Jetson through `jetson/robot.sh` (maps, tf2_ros patch and their README in `jetson/`), builds in the container too. Third-party to us: don't restyle it. What was merged and what was left out: `jetson/README_FUSION.md` |
+| `milo_mapeo`, `externos/milo_base_driver` (pkg `hoverboard_bridge`), `externos/rplidar_ros` | the navigation team's own stack for the real robot (Python wheel driver, Slamtec lidar driver, slam_toolbox + Nav2 launches), merged 2026-11-27 from `milo_completo_20261127.zip`; it runs natively on the Jetson through `jetson/robot.sh` (maps, tf2_ros patch and their README in `jetson/`), builds in the container too. Third-party to us: don't restyle it. What was merged and what was left out: `jetson/README_FUSION.md`. Same day the zip's copy was replaced by the Jetson's live one (rsync over SSH) and the PC got `./robot.sh equipo <cmd>` (runs `jetson/robot.sh` inside the container, folder mounted at `/jetson`; shortcuts `mapear`, `navegar`, `ubicar`, `vidrios`; no e-stop on the PC: `MILO_SETA_LINEA=-1`, our `SETA_PC` addition in their two launches; ports found by `docker/detectar_puertos.py` because wheels and lidar use two identical CP2102) and `./robot.sh xbox` (their Xbox teleop: arm + gripper + wheels, `drivers/brazo_driver/scripts/milo_teleop.sh`; driver three-way merged with the Jetson's 26-Nov version keeping our no-HUPCL port). Launches load and the teleop works against `arduino_falso`; not driven on the real robot from the PC yet |
 
 **Sim vs real parity for the base:** same topics in both. Sim uses Gazebo plugins from
 `andesrobot.sim.xacro` (`libgazebo_ros_diff_drive` publishes `/odom` + TF `odom→base_footprint`,
@@ -152,7 +159,7 @@ carriage plate with no printed round base, so `joint_1` sits at `arm_base_link_1
 `link_6_1`, no sensor). Arm meshes and the arm_control/gripper_camera/sim xacros were identical.
 All SRDF pairs were regenerated from scratch; the `cabeza_link`–`link_3_1` pair is `Default`
 (they overlap at the zero pose Gazebo starts in), so MoveIt does not check arm vs head (P16).
-After it the smoke test, `agarre_node tenedor` and `manija_node acercar:=true` passed with no pose changes. With rev. 1 the base rolled forward ~2 mm per arm move (58.5 mm/30, `deriva_base`), so `arm_sim.launch.py` raises the diff-drive `max_wheel_torque` 5 → 100 N·m in the arm sim only (−0.1 mm; the team's xacro keeps 5 for driving). Since 2026-11-27 `modelos/objetos/best.pt` is the team's YOLO11n `robocup_yolo11n_20261126_192922_bf32e7` (same 9 classes, trained on their Roboflow v04 real-photo dataset, test mAP50 0.88; `model_info.json` next to it; the zip they sent is the .pt itself, a .pt is a zip): Red Bull 0.89-0.92 in all 4 real captures, standing seen from above too, no false boxes. Before it (2026-11-26, now in `objetos/anterior_2026-11-15/`) it was the team's 9-class model of 2026-11-15 (bottle, bowl, redbull, card, bag, pringles, rubik, fork, spoon; the 27-class one moved to `objetos/anterior_2026-11-09/`): on the real camera it saw the Red Bull held sideways (0.65) but not standing seen from above, plus false `bag` (~0.3) on the floor; `objeto_node`'s default `clase` cup and the catalog's 27-class names (cup, redbull_can, rubik_cube) don't exist in it, so sim scripts written for 27 classes need the old model (`MODELO=`/`--modelo`). Earlier: object model replaced 2026-11-09 by the team's `dataset_reglamento3` YOLO11n (same 27 classes, old one in `modelos/objetos/anterior_2026-11-06/`): 9/26 in `evaluar_objetos.py` vs 3/26 for the old one in the same run (it misses the fork there because `frente40` hides it behind the gripper, but sees it from `agarre_node`'s views). `scripts/prueba_objetos.sh` (fresh headless sim per test, OK/FALLO lines, `MODELO=` for another .pt) is the team test: 2026-11-09 cup approach 2/2, fork grasp 2/4 (one retract failed with -4, one never found it), spoon 0/2 (descent aborted -4), hammer 0/2 (Cartesian descent 90 %). `fuente: equipo` catalog entries (redbull, pringles_equipo, tarjeta_equipo, bolsa_equipo) come from the team's `entrega_simulacion.zip`: redbull and pringles_equipo (Sketchfab, CC-BY, author/original URL in the catalog, `release: true`) are downloaded from the milo_ws GitHub release `modelos-equipo-v1` (`RELEASE_EQUIPO` + sha256 in `descargar_objetos.py`); card and bag (no license) still need the zip copied by hand to `ros2_ws/modelos/` (gitignored); listed before ours, so a class name (`pringles`, `card`, `bag`) picks the team's (ours stay reachable by id: `pringles_ycb`, `juego_cartas`, `mochila`). The model sees all four (0.6-0.9) and none of ours for those classes (likely in its training set); card and bag are static textured boxes. The CAD was modeled rotated 180° about Z, fixed
+After it the smoke test, `agarre_node tenedor` and `manija_node acercar:=true` passed with no pose changes. With rev. 1 the base rolled forward ~2 mm per arm move (58.5 mm/30, `deriva_base`), so `arm_sim.launch.py` raises the diff-drive `max_wheel_torque` 5 → 100 N·m in the arm sim only (−0.1 mm; the team's xacro keeps 5 for driving). Since 2026-11-29 `modelos/objetos/best.pt` is the team's YOLO11n `robocup_yolo11n_20261128_091544_4e07b4` (same 9 classes, Roboflow v05, test mAP50 0.876; `best.onnx` next to it is unused: no onnxruntime in the image; on the 5 real Gemini captures of 26-Nov Red Bull 0.87-0.91 in 4/4 like the previous one, plus a false `bag` 0.50 in the empty one; previous model in `objetos/anterior_2026-11-26/`). Before it (2026-11-27) it was `robocup_yolo11n_20261126_192922_bf32e7` (same 9 classes, trained on their Roboflow v04 real-photo dataset, test mAP50 0.88; `model_info.json` next to it; the zip they sent is the .pt itself, a .pt is a zip): Red Bull 0.89-0.92 in all 4 real captures, standing seen from above too, no false boxes. Before it (2026-11-26, now in `objetos/anterior_2026-11-15/`) it was the team's 9-class model of 2026-11-15 (bottle, bowl, redbull, card, bag, pringles, rubik, fork, spoon; the 27-class one moved to `objetos/anterior_2026-11-09/`): on the real camera it saw the Red Bull held sideways (0.65) but not standing seen from above, plus false `bag` (~0.3) on the floor; `objeto_node`'s default `clase` cup and the catalog's 27-class names (cup, redbull_can, rubik_cube) don't exist in it, so sim scripts written for 27 classes need the old model (`MODELO=`/`--modelo`). Earlier: object model replaced 2026-11-09 by the team's `dataset_reglamento3` YOLO11n (same 27 classes, old one in `modelos/objetos/anterior_2026-11-06/`): 9/26 in `evaluar_objetos.py` vs 3/26 for the old one in the same run (it misses the fork there because `frente40` hides it behind the gripper, but sees it from `agarre_node`'s views). `scripts/prueba_objetos.sh` (fresh headless sim per test, OK/FALLO lines, `MODELO=` for another .pt) is the team test: 2026-11-09 cup approach 2/2, fork grasp 2/4 (one retract failed with -4, one never found it), spoon 0/2 (descent aborted -4), hammer 0/2 (Cartesian descent 90 %). `fuente: equipo` catalog entries (redbull, pringles_equipo, tarjeta_equipo, bolsa_equipo) come from the team's `entrega_simulacion.zip`: redbull and pringles_equipo (Sketchfab, CC-BY, author/original URL in the catalog, `release: true`) are downloaded from the milo_ws GitHub release `modelos-equipo-v1` (`RELEASE_EQUIPO` + sha256 in `descargar_objetos.py`); card and bag (no license) still need the zip copied by hand to `ros2_ws/modelos/` (gitignored); listed before ours, so a class name (`pringles`, `card`, `bag`) picks the team's (ours stay reachable by id: `pringles_ycb`, `juego_cartas`, `mochila`). The model sees all four (0.6-0.9) and none of ours for those classes (likely in its training set); card and bag are static textured boxes. The CAD was modeled rotated 180° about Z, fixed
 with `rpy="0 0 π"` at base-level joints/visuals; a new child of `base_link` likely needs the same.
 
 **Arm in simulation** (`./sim.sh brazo` → `andesrobot_arm/launch/arm_sim.launch.py`):
@@ -362,7 +369,7 @@ with `rpy="0 0 π"` at base-level joints/visuals; a new child of `base_link` lik
   CH340 ports, removed on the dev PC). It counts STEPS only: text protocol at 115200 (`P E G M V X Z S D`,
   `G ms p1..p6` = reach targets in ms, watchdog stops G-motion after 0.5 s of silence, VEL_MAX 2000
   steps/s), STEP/DIR pins 45/44, 47/46, 49/48, 51/50, 53/52, 43/42 for J1..J6 (from a wiring image,
-  unverified), servo pin 9 attached on first `S`. The board's previous program (a J1 test) is backed up
+  unverified), servo pin 7 (pin 9 until 2026-11-27; .hex recompiled, not flashed yet) attached on first `S`. The board's previous program (a J1 test) is backed up
   in gitignored `firmware/respaldos/`. `arduino-cli` 1.5.1 + `arduino:avr` 1.8.8 in `~/.local/bin`.
   ROS side: `brazo_real.py` (pure: rad<->steps = pasos_motor*micropasos*reduccion/2π, default 200*8*38.4,
   protocol, interpolation, servo<->finger, termios `Enlace`, `ArduinoFalso`; `test/test_brazo_real.py`),
@@ -455,7 +462,12 @@ with `rpy="0 0 π"` at base-level joints/visuals; a new child of `base_link` lik
   goal where it changes (arm reaches that point first), `tiempos` per segment at `velocidad`
   (0.15 rad/s, slider 2-15 °/s), files in gitignored ros2_ws/rutinas/*.yaml. Tested with
   arduino_falso (5 points: 2 trajectories + close 0° / open 297°, ends at last point); not on the
-  real arm, nor brazo-pc's SSH start (Orin cable was unplugged).
+  real arm, nor brazo-pc's SSH start (Orin cable was unplugged). Orchestrator hook (2026-11-28,
+  HRI's current names from their `topicos.yaml`, not the spec's): `rutina_node` subscribes
+  `/garra/agarrar` (String, object), plays `rutinas/<objeto>.yaml` (else the loaded routine), appends
+  the retracted pose `rutinas/retraida.yaml` (button "Guardar pose retraída") keeping the gripper,
+  then publishes `/garra/tiene_objeto` (Bool True; False on failure/no routine). HRI waits 60 s max.
+  Tested with arduino_falso only; True means "routine completed", no object sensing.
   Same day the Orin's USB stopped powering the Arduino (no LED; kernel "Cannot enable. Maybe the
   USB cable is bad?" / error -32 once, then nothing even after a reboot; the same cable+Arduino
   answer `PONG brazo_mega v5` on the PC), so `brazo-pc` first looks for the arm Arduino on THIS
@@ -464,6 +476,39 @@ with `rpy="0 0 π"` at base-level joints/visuals; a new child of `base_link` lik
   `brazo_real_node` serves `/arm/fijar_cero` (std_srvs/Trigger -> `Z`, refused while moving) and
   the sliders window has a "Fijar cero aquí" button (asks to confirm); tested with arduino_falso.
   The Orin's code was backed up to ~/respaldo_jetson/ (632 MB, outside the repo).
+- `./robot.sh sensores` (2026-11-29; `docker/detectar_puertos.py --informe --guardar`): table of
+  what is plugged (wheels, lidar, arm Arduino without opening it, Gemini, webcam, Xbox pad) and
+  saves HOVER/LIDAR/ARDUINO by-path to gitignored `docker/puertos.env`, which robot.sh loads at
+  start (only vars not given by hand and whose path exists). Tested with nothing plugged.
+- Since 2026-11-29 integration lives on branch `integracion` (not `brazo`), and three weights ARE
+  versioned (user's decision, to let the other teams clone and run): `modelos/objetos/best.pt`
+  (+onnx, model_info.json with local paths trimmed), `modelos/bolsa/best.pt`,
+  `modelos/entrenamientos/manija_pose/weights/best.pt`; see `.gitignore` and
+  `ros2_ws/modelos/README.md`. Everything else under `modelos/` stays local.
+- Everything on one PC (2026-11-29): `./robot.sh todo [navegar [mapa]]` runs the team's
+  `jetson/robot.sh` (mapping or Nav2) in the background and `brazo_real.launch.py parte:=todo`
+  (sliders, rutina, camera if plugged) in front, same container, no Jetson, NO e-stop. Our two
+  additions to the team's launches: `MILO_SIN_RSP=1` skips their `lock_arm:=true`
+  robot_state_publisher (ours is the only one) and `MILO_CAMARA` sets the webcam default (false
+  when the Gemini is plugged: it is UVC too). Ctrl+C reaches the arm; an EXIT trap sends SIGINT to
+  the team job's process group. Never `set +m` there: background jobs without job control start
+  with SIGINT ignored and their nodes were orphaned (measured). Tested with fake ports +
+  arduino_falso (1 RSP, TCP at start pose, clean Ctrl+C; move_group segfaults on exit, harmless);
+  not on the real robot.
+- Cross-team glue (2026-11-29; other teams' public repos cloned to `~/milo_equipos/`, outside this
+  repo): `rutina_node` now also answers HRI's `/garra/entregar` -> `/garra/entregado`
+  (`rutinas/entregar.yaml` if present, opens gripper, waits `espera_entrega` 3 s, notifies, then
+  retracts) and `/garra/proceder` -> `/garra/tiene_objeto` (plays `rutinas/bag.yaml`); HRI sends
+  ITS class names (`redbull_can`, `rubik_cube`, from its `nombres.yaml`), so routine files are
+  named that way. `brazo_real_node` obeys `/base/emergency_stop` (transient local; param
+  `parada_base`). `andesrobot_navigation puente_nav` relays the action `/nav/navigate_to_pose`
+  (HRI) -> `/navigate_to_pose` (team's Nav2); `./robot.sh todo navegar` starts it.
+  `andesrobot_arm/scripts/prueba_orquestador.sh` (host; copies HRI's `hri_orchestrator` to the
+  container's /tmp, builds there, domain 9) runs HRI's real orchestrator through the whole
+  challenge against our arm + arduino_falso, with `scripts/hri_falso.py` as speech/LLM/BERT and
+  HRI's simulator as nav/vision: all OK at HRI commit e4284fa. Open on other teams' side: Vision
+  has no ROS person nodes and its class names (`redbull`, `rubik`) don't match HRI's; HRI's
+  waypoints are sim-house coordinates; HRI defaults to ROS_DOMAIN_ID 12 (ours 7).
 - Live detection (2026-11-26): `deteccion_node` (math in `deteccion.py`, tested) runs YOLOE
   (`modelos/yoloe-11s-seg.pt`, open vocabulary, `clases` param; any other .pt uses its own
   classes) at 10 Hz on the real camera, publishes `/arm/deteccion/imagen` (boxes + distance) and
