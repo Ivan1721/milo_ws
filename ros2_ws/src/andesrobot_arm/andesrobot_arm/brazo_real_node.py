@@ -23,6 +23,13 @@ en seco), corta la trayectoria en curso y rechaza las nuevas (brazo y garra) has
 Publica su estado en /arm/seta (std_msgs/Bool, true = presionada). Con -1 (por defecto: en el PC
 de desarrollo y en Docker no hay ese pin) está desactivada y lo avisa al arrancar.
 
+Parada de la BASE (desde el 29-nov-2026): además escucha /base/emergency_stop (std_msgs/Bool,
+true = robot detenido; lo publica el driver de las ruedas del equipo, base_driver_node, con QoS
+"transient local": el último valor le llega también a quien se conecta tarde). Con true el brazo
+hace lo mismo que con su seta: X, corta la trayectoria y rechaza las nuevas hasta que vuelva a
+false. Así una sola seta (la de la base) para ruedas Y brazo aunque el brazo no tenga el pin. Si
+nadie publica ese tópico (brazo solo, sin la base) no cambia nada. `parada_base:=''` lo apaga.
+
 Fijar el cero (desde el 27-nov-2026): el servicio /arm/fijar_cero (std_srvs/Trigger) manda Z al
 Arduino, con el brazo quieto: la pose actual pasa a ser la pose de arranque (lo mismo que la Y del
 control de Xbox). Lo usa el botón "Fijar cero aquí" de los sliders, para calibrar sin el control.
@@ -40,6 +47,7 @@ Parámetros:
   espera_final    [s] cuánto esperar después del último punto a que el Arduino llegue (5.0)
   tiempo_garra    [s] que se espera después de mover el servo (1.0)
   vel_max_pasos   [pasos/s] la VEL_MAX del firmware (2000): avisa si una trayectoria pide más
+  parada_base     tópico de la parada de la base (/base/emergency_stop; '' = no escuchar)
   seta_linea      línea GPIO de la seta (144 en la Jetson, pin 7 del header; -1 = sin seta)
   seta_chip       (gpiochip0), seta_periodo [s] (0.05), seta_fallo [s] (1.0: sin poder leer el
                   pin tanto tiempo -> presionada), seta_antirrebote (3 lecturas en 0)
@@ -59,6 +67,7 @@ from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Bool
 from std_srvs.srv import Trigger
@@ -85,6 +94,7 @@ class BrazoReal(Node):
         self.declare_parameter('tiempo_garra', 1.0)
         self.declare_parameter('vel_max_pasos', 2000.0)
         self.declare_parameter('seta_linea', -1)
+        self.declare_parameter('parada_base', '/base/emergency_stop')
         self.declare_parameter('seta_chip', 'gpiochip0')
         self.declare_parameter('seta_periodo', 0.05)
         self.declare_parameter('seta_fallo', 1.0)
@@ -144,6 +154,12 @@ class BrazoReal(Node):
         self.create_service(Trigger, '/arm/fijar_cero', self.fijar_cero, callback_group=grupo)
         # Seta de emergencia (ver arriba).
         self.pub_seta = self.create_publisher(Bool, '/arm/seta', 10)
+        self.base_detenida = False
+        if p('parada_base'):
+            # Mismo QoS que el publicador (latcheado): si no, no se conectan.
+            self.create_subscription(
+                Bool, p('parada_base'), self.al_parar_base,
+                QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.seta = None
         if p('seta_linea') >= 0:
             self.seta = Seta(p('seta_chip'), p('seta_linea'), p('seta_periodo'), p('seta_fallo'),
@@ -159,7 +175,16 @@ class BrazoReal(Node):
 
     # --- seta ---
     def seta_presionada(self):
-        return self.seta is not None and self.seta.presionada
+        """True si hay que estar detenido: la seta propia (GPIO) o la parada de la base."""
+        return (self.seta is not None and self.seta.presionada) or self.base_detenida
+
+    def al_parar_base(self, msg):
+        """Llega /base/emergency_stop: al pasar a true, lo mismo que al presionar la seta."""
+        if msg.data == self.base_detenida:
+            return
+        self.base_detenida = msg.data
+        self.al_cambiar_seta(self.seta_presionada(), 'de la BASE (/base/emergency_stop)'
+                             if msg.data else 'suelta', '')
 
     def al_cambiar_seta(self, presionada, estado, error):
         """Desde el hilo de la seta: al presionarla, parada en seco enseguida (sin esperar al

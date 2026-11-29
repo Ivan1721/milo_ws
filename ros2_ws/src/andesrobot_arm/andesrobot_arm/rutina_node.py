@@ -16,11 +16,36 @@ Manda a:  /arm_controller/follow_joint_trajectory      (joint_1..6; el lift no: 
           /gripper_controller/follow_joint_trajectory  (los dos dedos en espejo)
 Lee:      /joint_states
 
+Con el orquestador (HRI, contrato de su `hri_orchestrator/config/topicos.yaml`):
+  /garra/agarrar       (std_msgs/String, LO RECIBE): el nombre del objeto, p. ej. "redbull".
+  /garra/tiene_objeto  (std_msgs/Bool, LO PUBLICA): True cuando terminó de agarrarlo Y se retrajo;
+                       False si no pudo (no hay rutina para ese objeto, no llegó, PARAR, seta).
+  Al llegar un pedido busca <carpeta>/<objeto>.yaml (si no existe, usa la rutina que está cargada
+  en la ventana), la reproduce y al final va a la pose retraída (<carpeta>/retraida.yaml, botón
+  "Guardar pose retraída") sin soltar el objeto; recién ahí avisa True. El orquestador espera el
+  True a lo sumo 60 s (su `Garra.agarrar`): la rutina tiene que durar menos. OJO: el brazo real no
+  sabe si de verdad agarró algo (el servo no mide nada): True quiere decir "hizo la rutina entera".
+
+  /garra/proceder      (std_msgs/Bool, LO RECIBE): True = agarrar la BOLSA que sostiene la persona.
+                       Es un pedido de agarrar con el objeto fijo `objeto_bolsa` ("bag", o sea
+                       <carpeta>/bag.yaml) y contesta igual, por /garra/tiene_objeto (60 s máx.).
+  /garra/entregar      (std_msgs/Bool, LO RECIBE): True = soltar el objeto en la mano de alguien.
+  /garra/entregado     (std_msgs/Bool, LO PUBLICA): True cuando abrió la garra y pasaron
+                       `espera_entrega` segundos (para que la persona lo tome); False si no pudo.
+                       Hace <carpeta>/entregar.yaml si existe (p. ej. estirar el brazo hacia la
+                       persona) SIN soltar, y al final abre la garra; sin ese archivo la abre donde
+                       está. Después del aviso se recoge a la pose retraída con la garra abierta.
+                       El orquestador espera el True 30 s (su `Garra.entregar`).
+
 No revisa choques (igual que los sliders): reproduce lo que se grabó. Si el robot o el objeto
 cambiaron de lugar, la rutina no lo sabe. PARAR (o la seta) corta en cualquier momento.
 
 Parámetros: velocidad [rad/s] (0.15), tiempo_minimo [s] por punto (1.0),
-            carpeta (/ros2_ws/rutinas), espera_garra [s] después de mover la garra (1.5)
+            carpeta (/ros2_ws/rutinas), espera_garra [s] después de mover la garra (1.5),
+            topico_pedido (/garra/agarrar), topico_aviso (/garra/tiene_objeto)
+            topico_proceder (/garra/proceder), objeto_bolsa (bag),
+            topico_entregar (/garra/entregar), topico_entregado (/garra/entregado),
+            espera_entrega [s] entre abrir la garra y avisar (3.0), garra_abierta [m] (0.016)
 
 Uso: ros2 run andesrobot_arm rutina_node        (o brazo_real.launch.py rutina:=true; ./robot.sh
      brazo-pc la abre sola)
@@ -39,10 +64,12 @@ from rclpy.action import ActionClient
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
+from std_msgs.msg import Bool, String
 from trajectory_msgs.msg import JointTrajectoryPoint
 
 from andesrobot_arm.rutina import (
-    ARTICULACIONES, cargar, guardar, nuevo_punto, tiempos, tramos)
+    ARTICULACIONES, archivo_de_objeto, cargar, cargar_retraida, con_entrega, con_retraida,
+    guardar, guardar_retraida, nuevo_punto, tiempos, tramos)
 from andesrobot_arm.sliders import a_segundos_nanos, dedos
 
 DEDOS = ('right_finger_joint', 'left_finger_joint')
@@ -57,6 +84,14 @@ class Rutina(Node):
         self.declare_parameter('tiempo_minimo', 1.0)
         self.declare_parameter('carpeta', '/ros2_ws/rutinas')
         self.declare_parameter('espera_garra', 1.5)
+        self.declare_parameter('topico_pedido', '/garra/agarrar')
+        self.declare_parameter('topico_aviso', '/garra/tiene_objeto')
+        self.declare_parameter('topico_proceder', '/garra/proceder')
+        self.declare_parameter('objeto_bolsa', 'bag')
+        self.declare_parameter('topico_entregar', '/garra/entregar')
+        self.declare_parameter('topico_entregado', '/garra/entregado')
+        self.declare_parameter('espera_entrega', 3.0)
+        self.declare_parameter('garra_abierta', 0.016)
         p = lambda n: self.get_parameter(n).value  # noqa: E731
         self.velocidad = p('velocidad')
         self.tiempo_minimo = p('tiempo_minimo')
@@ -74,6 +109,16 @@ class Rutina(Node):
                                   '/arm_controller/follow_joint_trajectory')
         self.garra = ActionClient(self, FollowJointTrajectory,
                                   '/gripper_controller/follow_joint_trajectory')
+        # Orquestador: mismo QoS que sus conectores (profundidad 10, por defecto).
+        self.aviso = self.create_publisher(Bool, p('topico_aviso'), 10)
+        self.create_subscription(String, p('topico_pedido'), self.al_pedir, 10)
+        self.create_subscription(Bool, p('topico_proceder'), self.al_proceder, 10)
+        self.aviso_entregado = self.create_publisher(Bool, p('topico_entregado'), 10)
+        self.create_subscription(Bool, p('topico_entregar'), self.al_entregar, 10)
+        self.objeto_bolsa = p('objeto_bolsa')
+        self.espera_entrega = float(p('espera_entrega'))
+        self.garra_abierta = float(p('garra_abierta'))
+        self.ruta_retraida = os.path.join(self.carpeta, 'retraida.yaml')
 
     def al_leer(self, msg):
         with self.candado:
@@ -106,40 +151,143 @@ class Rutina(Node):
         self.decir(f'Guardado {nombre}: ' + ', '.join(f'{math.degrees(q):.0f}°' for q in a[0])
                    + f'; garra {a[1] * 1000:.1f} mm')
 
+    def guardar_retraida(self):
+        """La pose actual del brazo pasa a ser la pose retraída (para todos los objetos)."""
+        a = self.actual()
+        if a is None:
+            self.decir('Todavía no llega /joint_states: no hay pose que guardar', error=True)
+            return
+        os.makedirs(self.carpeta, exist_ok=True)
+        guardar_retraida(self.ruta_retraida, a[0])
+        self.decir('Pose retraída guardada en ' + self.ruta_retraida + ': '
+                   + ', '.join(f'{math.degrees(q):.0f}°' for q in a[0]))
+
+    # --- pedido del orquestador ---
+    def al_pedir(self, msg):
+        """Llega "/garra/agarrar" con el nombre del objeto: rutina + pose retraída + aviso."""
+        objeto = msg.data
+        self.get_logger().info(f'Pedido del orquestador: agarrar "{objeto}"')
+        if self.reproduciendo:
+            self.decir(f'Pedido "{objeto}" rechazado: ya estoy reproduciendo', error=True)
+            self.avisar(False)
+            return
+        try:
+            ruta = archivo_de_objeto(self.carpeta, objeto)
+            if os.path.exists(ruta):
+                puntos, origen = cargar(ruta), ruta
+            else:
+                puntos, origen = list(self.puntos), 'la rutina cargada en la ventana'
+            retraida = cargar_retraida(self.ruta_retraida)
+        except (OSError, ValueError, KeyError) as error:
+            self.decir(f'Pedido "{objeto}": {error}', error=True)
+            self.avisar(False)
+            return
+        if not puntos:
+            self.decir(f'Pedido "{objeto}": no hay {ruta} ni rutina cargada', error=True)
+            self.avisar(False)
+            return
+        if retraida is None:
+            self.get_logger().warning(f'No hay {self.ruta_retraida}: el brazo queda en el último '
+                                      'punto de la rutina (botón "Guardar pose retraída")')
+        self.decir(f'Orquestador pidió "{objeto}": reproduzco {origen} y me retraigo')
+        self.reproducir(con_retraida(puntos, retraida), al_terminar=self.avisar)
+
+    def al_proceder(self, msg):
+        """Llega "/garra/proceder" True: agarrar la bolsa = pedido de agarrar con objeto fijo."""
+        if msg.data:
+            self.al_pedir(String(data=self.objeto_bolsa))
+
+    def al_entregar(self, msg):
+        """Llega "/garra/entregar" True: (rutina entregar.yaml) + abrir la garra + aviso."""
+        if not msg.data:
+            return
+        self.get_logger().info('Pedido del orquestador: entregar el objeto')
+        if self.reproduciendo:
+            self.decir('Pedido de entregar rechazado: ya estoy reproduciendo', error=True)
+            self.avisar_entregado(False)
+            return
+        a = self.actual()
+        if a is None:
+            self.decir('Pedido de entregar: todavía no llega /joint_states', error=True)
+            self.avisar_entregado(False)
+            return
+        try:
+            ruta = os.path.join(self.carpeta, 'entregar.yaml')
+            puntos = cargar(ruta) if os.path.exists(ruta) else []
+        except (OSError, ValueError, KeyError) as error:
+            self.decir(f'Pedido de entregar: {error}', error=True)
+            self.avisar_entregado(False)
+            return
+        self.decir('Orquestador pidió entregar: '
+                   + (f'reproduzco {ruta} y abro la garra' if puntos else 'abro la garra aquí'))
+        self.reproducir(con_entrega(puntos, a[0], a[1], self.garra_abierta),
+                        al_terminar=self.despues_de_entregar)
+
+    def despues_de_entregar(self, bien):
+        """(Hilo de reproducir.) Esperar a que la persona tome el objeto, avisar y recogerse."""
+        if bien:
+            time.sleep(self.espera_entrega)
+        self.avisar_entregado(bien)
+        try:
+            retraida = cargar_retraida(self.ruta_retraida)
+        except (OSError, ValueError) as error:
+            self.decir(f'Pose retraída: {error}', error=True)
+            return
+        if bien and retraida is not None:
+            self.reproducir([nuevo_punto(retraida, self.garra_abierta, 'retraida')])
+
+    def avisar_entregado(self, listo):
+        self.aviso_entregado.publish(Bool(data=bool(listo)))
+        self.get_logger().info(f'Aviso al orquestador: entregado = {bool(listo)}')
+
+    def avisar(self, listo):
+        self.aviso.publish(Bool(data=bool(listo)))
+        self.get_logger().info(f'Aviso al orquestador: tiene_objeto = {bool(listo)}')
+
     # --- reproducir (hilo aparte) ---
-    def reproducir(self, puntos=None):
-        """Repite `puntos` (por defecto, toda la rutina) en un hilo aparte."""
+    def reproducir(self, puntos=None, al_terminar=None):
+        """Repite `puntos` (por defecto, toda la rutina) en un hilo aparte; al final llama
+        `al_terminar(True/False)` si se dio."""
         puntos = list(self.puntos if puntos is None else puntos)
         if self.reproduciendo or not puntos:
             return
         self.reproduciendo, self.parar_pedido = True, False
-        threading.Thread(target=self._reproducir, args=(puntos,), daemon=True).start()
+        threading.Thread(target=self._reproducir, args=(puntos, al_terminar),
+                         daemon=True).start()
 
-    def _reproducir(self, puntos):
+    def _reproducir(self, puntos, al_terminar=None):
+        bien = False
         try:
-            a = self.actual()
-            if a is None:
-                self.decir('Sin /joint_states: no se puede reproducir', error=True)
-                return
-            pasos = tramos(puntos, a[1])
-            inicio = a[0]
-            for i, (tipo, dato) in enumerate(pasos, 1):
-                if self.parar_pedido:
-                    self.decir('Reproducción detenida')
-                    return
-                if tipo == 'brazo':
-                    self.decir(f'Paso {i}/{len(pasos)}: brazo por {len(dato)} punto(s)...')
-                    if not self._esperar(self.brazo, self._meta_brazo(inicio, dato)):
-                        return
-                    inicio = dato[-1]
-                else:
-                    self.decir(f'Paso {i}/{len(pasos)}: garra a {dato * 1000:.1f} mm por dedo...')
-                    if not self._esperar(self.garra, self._meta_garra(dato)):
-                        return
-                    time.sleep(self.espera_garra)
-            self.decir(f'Rutina terminada ({len(puntos)} puntos)')
+            bien = self._pasos(puntos)
         finally:
             self.reproduciendo = False
+            if al_terminar is not None:
+                al_terminar(bien)
+
+    def _pasos(self, puntos):
+        """Hace la rutina; True si llegó al final sin errores ni PARAR."""
+        a = self.actual()
+        if a is None:
+            self.decir('Sin /joint_states: no se puede reproducir', error=True)
+            return False
+        pasos = tramos(puntos, a[1])
+        inicio = a[0]
+        for i, (tipo, dato) in enumerate(pasos, 1):
+            if self.parar_pedido:
+                self.decir('Reproducción detenida')
+                return False
+            if tipo == 'brazo':
+                self.decir(f'Paso {i}/{len(pasos)}: brazo por {len(dato)} punto(s)...')
+                if not self._esperar(self.brazo, self._meta_brazo(inicio, dato)):
+                    return False
+                inicio = dato[-1]
+            else:
+                self.decir(f'Paso {i}/{len(pasos)}: garra a {dato * 1000:.1f} mm por dedo...')
+                if not self._esperar(self.garra, self._meta_garra(dato)):
+                    return False
+                time.sleep(self.espera_garra)
+        self.decir(f'Rutina terminada ({len(puntos)} puntos)')
+        return True
 
     def _meta_brazo(self, inicio, poses):
         goal = FollowJointTrajectory.Goal()
@@ -217,7 +365,8 @@ class Ventana:
         for texto, orden in (('Borrar último', self.borrar_ultimo), ('Borrar todo', self.borrar),
                              ('Ir al seleccionado', self.ir_a),
                              ('Guardar archivo', self.guardar_archivo),
-                             ('Abrir archivo', self.abrir_archivo)):
+                             ('Abrir archivo', self.abrir_archivo),
+                             ('Guardar pose retraída', nodo.guardar_retraida)):
             tk.Button(fila, text=texto, command=orden).pack(side='left', padx=2)
         fila2 = tk.Frame(marco)
         fila2.grid(row=4, column=0, columnspan=4, sticky='w', pady=4)

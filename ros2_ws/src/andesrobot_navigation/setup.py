@@ -28,5 +28,7 @@ setup(
         'ir_a = andesrobot_navigation.ir_a:main',
         # publica las ubicaciones como marcadores en RViz
         'marcadores = andesrobot_navigation.marcadores:main',
+        # /nav/navigate_to_pose (HRI) -> /navigate_to_pose (Nav2 del equipo)
+        'puente_nav = andesrobot_navigation.puente_nav:main',
     ]},
 )

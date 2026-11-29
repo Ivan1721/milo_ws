@@ -6,7 +6,9 @@ import math
 
 import pytest
 
-from andesrobot_arm.rutina import cargar, guardar, nuevo_punto, tiempos, tramos
+from andesrobot_arm.rutina import (
+    archivo_de_objeto, cargar, cargar_retraida, con_entrega, con_retraida, guardar,
+    guardar_retraida, nuevo_punto, tiempos, tramos)
 
 ABIERTA, CERRADA = 0.016, -0.007
 
@@ -56,3 +58,36 @@ def test_guardar_y_cargar(tmp_path):
 def test_punto_con_angulos_de_mas():
     with pytest.raises(ValueError):
         nuevo_punto([0] * 7, ABIERTA)
+
+
+def test_archivo_de_objeto():
+    """El nombre viene del orquestador: se normaliza y no puede salirse de la carpeta."""
+    assert archivo_de_objeto('/r', 'Red Bull') == '/r/red_bull.yaml'
+    assert archivo_de_objeto('/r', '../../etc/passwd') == '/r/etcpasswd.yaml'
+    with pytest.raises(ValueError):
+        archivo_de_objeto('/r', ' ../ ')
+
+
+def test_retraida_se_recoge_con_el_objeto(tmp_path):
+    """La pose retraída va al final con la garra cerrada del último punto: tramos no la abre."""
+    ruta = tmp_path / 'retraida.yaml'
+    assert cargar_retraida(ruta) is None
+    guardar_retraida(ruta, [0.3, 0, 0, 0, 0, 0])
+    rutina = con_retraida([p(0.0, ABIERTA), p(0.1, CERRADA)], cargar_retraida(ruta))
+    assert rutina[-1]['nombre'] == 'retraida' and rutina[-1]['garra'] == CERRADA
+    pasos = tramos(rutina, garra_inicial=ABIERTA)
+    assert [tipo for tipo, _ in pasos] == ['brazo', 'garra', 'brazo']
+    assert pasos[-1][1][-1][0] == 0.3
+    assert con_retraida([p(0.0, ABIERTA)], None) == [p(0.0, ABIERTA)]
+
+
+def test_entregar_suelta_al_final():
+    """Entregar: el camino se hace SIN soltar (con la garra medida) y el último paso la abre."""
+    # Con rutina de entrega grabada con la garra abierta: igual va cerrada hasta el final.
+    camino = con_entrega([p(0.5, ABIERTA, 'estirar')], [0.0] * 6, CERRADA, ABIERTA)
+    assert [q['garra'] for q in camino] == [CERRADA, ABIERTA]
+    pasos = tramos(camino, garra_inicial=CERRADA)
+    assert [tipo for tipo, _ in pasos] == ['brazo', 'garra'] and pasos[-1][1] == ABIERTA
+    # Sin rutina: abre donde está.
+    aqui = con_entrega([], [0.2, 0, 0, 0, 0, 0], CERRADA, ABIERTA)
+    assert [q['angulos'][0] for q in aqui] == [0.2, 0.2] and aqui[-1]['garra'] == ABIERTA
