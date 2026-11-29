@@ -1,0 +1,36 @@
+{
+  "run_id": "robocup_yolo11n_20261128_091544_4e07b4",
+  "dataset": "roboflow_v05_seleccion_detect_jpeg_ff3ae69bd14f3f",
+  "classes": {
+    "0": "bottle",
+    "1": "bowl",
+    "2": "redbull",
+    "3": "card",
+    "4": "bag",
+    "5": "pringles",
+    "6": "rubik",
+    "7": "fork",
+    "8": "spoon"
+  },
+  "source_classes": {
+    "0": "bottle",
+    "1": "bowl",
+    "2": "redbull",
+    "3": "card",
+    "4": "bag",
+    "5": "pringles",
+    "6": "rubik",
+    "7": "fork",
+    "8": "spoon"
+  },
+  "renamed": {},
+  "model_base": "yolo11n.pt",
+  "augmentation_profile": "moderado",
+  "metrics_test": {
+    "precision": 0.8662203967404956,
+    "recall": 0.8151781360246795,
+    "map50": 0.8762222835794757,
+    "map50_95": 0.7271828432641521
+  },
+  "training_config": "robocup_yolo11n_20261128_091544_4e07b4/config_ejecutada.json"
+}

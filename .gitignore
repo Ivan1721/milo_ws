@@ -21,9 +21,32 @@ ros2_ws/rutinas/
 # Artículos de la revisión de literatura (PDF de terceros, ~150 MB): solo en el PC. El índice con
 # el enlace de cada uno está en docs/literatura/README.md (sección 14) para volver a bajarlos.
 docs/literatura/pdf/
-# Pesos de los modelos de visión (YOLO, YOLOE, CLIP): se descargan solos la primera vez y pesan
-# decenas de MB cada uno.
-ros2_ws/modelos/
+# Carpeta de modelos (ros2_ws/modelos/, ~1,3 GB): pesos de YOLO/YOLOE/CLIP que se descargan solos,
+# mallas de Gazebo, entregas del equipo, corridas de entrenamiento... NO va al repo, salvo los
+# pesos que el robot real necesita para funcionar recién clonado (desde el 29-nov-2026, para
+# integrar con los otros grupos; lista y origen en ros2_ws/modelos/README.md):
+#   objetos/best.pt (+ model_info.json, best.onnx)   objetos, modelo del equipo de Visión
+#   bolsa/best.pt                                    asas de bolsas, del equipo de Visión
+#   entrenamientos/manija_pose/weights/best.pt       manija de la puerta, entrenado aquí
+# En git, para sacar UN archivo de una carpeta ignorada hay que "des-ignorar" cada carpeta del
+# camino (líneas con !) y volver a ignorar su contenido (líneas con /*).
+ros2_ws/modelos/*
+!ros2_ws/modelos/README.md
+!ros2_ws/modelos/objetos/
+ros2_ws/modelos/objetos/*
+!ros2_ws/modelos/objetos/best.pt
+!ros2_ws/modelos/objetos/best.onnx
+!ros2_ws/modelos/objetos/model_info.json
+!ros2_ws/modelos/bolsa/
+ros2_ws/modelos/bolsa/*
+!ros2_ws/modelos/bolsa/best.pt
+!ros2_ws/modelos/entrenamientos/
+ros2_ws/modelos/entrenamientos/*
+!ros2_ws/modelos/entrenamientos/manija_pose/
+ros2_ws/modelos/entrenamientos/manija_pose/*
+!ros2_ws/modelos/entrenamientos/manija_pose/weights/
+ros2_ws/modelos/entrenamientos/manija_pose/weights/*
+!ros2_ws/modelos/entrenamientos/manija_pose/weights/best.pt
 # Imágenes etiquetadas que genera andesrobot_arm/scripts/generar_dataset_manija.py: datos, no código.
 ros2_ws/datasets/
 # Mediciones de andesrobot_arm/scripts/deriva_base (una fila por movimiento del brazo): datos que
@@ -46,3 +69,8 @@ jetson/parches/log/
 jetson/mapas/*.posegraph
 jetson/mapas/*.data
 *.log
+
+# Puertos de ESTE PC que guarda "./robot.sh sensores" (cambian de un computador a otro).
+docker/puertos.env
+# Registros de las corridas del stack del equipo (traen el nombre del computador).
+jetson/logs/
