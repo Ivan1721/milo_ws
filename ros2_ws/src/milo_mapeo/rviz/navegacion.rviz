@@ -1,241 +1,527 @@
 Panels:
   - Class: rviz_common/Displays
-    Name: Displays
     Help Height: 0
-    Tree Height: 400
+    Name: Displays
+    Property Tree Widget:
+      Expanded: ~
+      Splitter Ratio: 0.5
+    Tree Height: 354
+  - Class: rviz_common/Views
+    Expanded:
+      - /Current View1
+    Name: Views
+    Splitter Ratio: 0.5
 Visualization Manager:
   Class: ""
   Displays:
-    - Class: rviz_default_plugins/Grid
-      Name: Grid
-      Enabled: true
+    - Alpha: 0.30000001192092896
       Cell Size: 1
-      Plane Cell Count: 20
+      Class: rviz_default_plugins/Grid
       Color: 160; 160; 164
-      Alpha: 0.3
+      Enabled: true
+      Line Style:
+        Line Width: 0.029999999329447746
+        Value: Lines
+      Name: Grid
+      Normal Cell Count: 0
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0
+      Plane: XY
+      Plane Cell Count: 20
       Reference Frame: <Fixed Frame>
       Value: true
-    - Class: rviz_default_plugins/Map
-      Name: Map
-      Enabled: true
-      Alpha: 0.8
+    - Alpha: 0.800000011920929
+      Class: rviz_default_plugins/Map
       Color Scheme: map
       Draw Behind: true
+      Enabled: true
+      Name: Map
       Topic:
-        Value: /map
         Depth: 1
         Durability Policy: Transient Local
+        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
+        Value: /map
       Update Topic:
-        Value: /map_updates
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Reliable
+        Value: /map_updates
       Use Timestamp: false
       Value: true
-    - Class: rviz_default_plugins/RobotModel
-      Name: RobotModel
-      Enabled: true
+    - Alpha: 1
+      Class: rviz_default_plugins/RobotModel
+      Collision Enabled: false
+      Description File: ""
       Description Source: Topic
       Description Topic:
-        Value: /robot_description
         Depth: 5
         Durability Policy: Transient Local
         History Policy: Keep Last
         Reliability Policy: Reliable
-      Visual Enabled: true
-      Collision Enabled: false
-      Alpha: 1
-      Value: true
-    - Class: rviz_default_plugins/LaserScan
-      Name: LaserScan (filtrado)
+        Value: /robot_description
       Enabled: true
+      Links:
+        All Links Enabled: true
+        Expand Joint Details: false
+        Expand Link Details: false
+        Expand Tree: false
+        Link Tree Style: Links in Alphabetic Order
+        arm_base_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        base_footprint:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        base_interior_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        base_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        base_panels_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        cabeza_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        electronica_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        front_caster_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_imu_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        gripper_servo_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        gripper_tcp:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        herrajes_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        imu_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        laser:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        left_finger_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        left_wheel_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        lidar_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        lift_carriage_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        link_1_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        link_2_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        link_3_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        link_4_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        link_5_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        link_6_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        monitor_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        motor_joint_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        motor_joint_2:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        motor_joint_3:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        motor_joint_4:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        motor_joint_5:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        motor_joint_6:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        rear_box_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        rear_box_panels_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        right_finger_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        right_wheel_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        vertical_column_link_1:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+      Mass Properties:
+        Inertia: false
+        Mass: false
+      Name: RobotModel
+      TF Prefix: ""
+      Update Interval: 0
+      Value: true
+      Visual Enabled: true
+    - Alpha: 1
+      Autocompute Intensity Bounds: true
+      Autocompute Value Bounds:
+        Max Value: 10
+        Min Value: -10
+        Value: true
+      Axis: Z
+      Channel Name: intensity
+      Class: rviz_default_plugins/LaserScan
+      Color: 255; 40; 40
+      Color Transformer: FlatColor
+      Decay Time: 0
+      Enabled: true
+      Invert Rainbow: false
+      Max Color: 255; 255; 255
+      Max Intensity: 4096
+      Min Color: 0; 0; 0
+      Min Intensity: 0
+      Name: LaserScan (filtrado)
+      Position Transformer: XYZ
+      Selectable: true
+      Size (Pixels): 3
+      Size (m): 0.009999999776482582
+      Style: Points
       Topic:
-        Value: /scan_filtered
         Depth: 5
         Durability Policy: Volatile
+        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Best Effort
-      Style: Points
-      Size (Pixels): 3
-      Color Transformer: FlatColor
-      Color: 255; 40; 40
-      Decay Time: 0
+        Value: /scan_filtered
+      Use Fixed Frame: true
+      Use rainbow: true
       Value: true
     - Class: rviz_default_plugins/TF
+      Enabled: false
+      Frame Timeout: 15
+      Frames:
+        All Enabled: true
+      Marker Scale: 0.4000000059604645
       Name: TF
-      Enabled: false
+      Show Arrows: true
+      Show Axes: true
       Show Names: false
-      Marker Scale: 0.4
+      Tree:
+        {}
+      Update Interval: 0
       Value: false
-    - Class: rviz_default_plugins/Odometry
-      Name: Odometry
+    - Angle Tolerance: 0.10000000149011612
+      Class: rviz_default_plugins/Odometry
+      Covariance:
+        Orientation:
+          Alpha: 0.5
+          Color: 255; 255; 127
+          Color Style: Unique
+          Frame: Local
+          Offset: 1
+          Scale: 1
+          Value: true
+        Position:
+          Alpha: 0.30000001192092896
+          Color: 204; 51; 204
+          Scale: 1
+          Value: true
+        Value: true
       Enabled: false
+      Keep: 50
+      Name: Odometry
+      Position Tolerance: 0.10000000149011612
+      Shape:
+        Alpha: 1
+        Axes Length: 1
+        Axes Radius: 0.10000000149011612
+        Color: 255; 25; 0
+        Head Length: 0.30000001192092896
+        Head Radius: 0.10000000149011612
+        Shaft Length: 1
+        Shaft Radius: 0.05000000074505806
+        Value: Arrow
       Topic:
-        Value: /base/odom
         Depth: 5
         Durability Policy: Volatile
+        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Best Effort
-      Keep: 50
+        Value: /base/odom
       Value: false
-    # Batería (V, %, Ah, avisos) y velocidad de cada rueda: textos que publica hoverboard_bridge.
     - Class: rviz_default_plugins/Marker
-      Name: Bateria y ruedas
       Enabled: true
-      Topic:
-        Value: /hoverboard/markers
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
+      Name: Bateria y ruedas
       Namespaces:
         bateria: true
         ruedas: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /hoverboard/markers
       Value: true
-    - Class: rviz_default_plugins/Map
-      Name: Zonas vidrio (prohibidas)
-      Enabled: true
-      Alpha: 0.35
+    - Alpha: 0.3499999940395355
+      Class: rviz_default_plugins/Map
       Color Scheme: costmap
       Draw Behind: false
+      Enabled: true
+      Name: Zonas vidrio (prohibidas)
       Topic:
-        Value: /mapa_vidrio
         Depth: 1
         Durability Policy: Transient Local
+        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
+        Value: /mapa_vidrio
       Update Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
         Value: /mapa_vidrio_updates
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
       Use Timestamp: false
       Value: true
-    - Class: rviz_default_plugins/Map
+    - Alpha: 0.30000001192092896
+      Class: rviz_default_plugins/Map
+      Color Scheme: costmap
+      Draw Behind: false
+      Enabled: true
       Name: Costmap global
-      Enabled: true
-      Alpha: 0.3
-      Color Scheme: costmap
-      Draw Behind: false
       Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
         Value: /global_costmap/costmap
-        Depth: 1
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
       Update Topic:
-        Value: /global_costmap/costmap_updates
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Reliable
+        Value: /global_costmap/costmap_updates
       Use Timestamp: false
       Value: true
-    - Class: rviz_default_plugins/Map
-      Name: Costmap local
-      Enabled: true
-      Alpha: 0.5
+    - Alpha: 0.5
+      Class: rviz_default_plugins/Map
       Color Scheme: costmap
       Draw Behind: false
+      Enabled: true
+      Name: Costmap local
       Topic:
-        Value: /local_costmap/costmap
         Depth: 1
         Durability Policy: Volatile
+        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
+        Value: /local_costmap/costmap
       Update Topic:
-        Value: /local_costmap/costmap_updates
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Reliable
+        Value: /local_costmap/costmap_updates
       Use Timestamp: false
       Value: true
-    - Class: rviz_default_plugins/Path
-      Name: Ruta planificada
-      Enabled: true
+    - Alpha: 1
+      Buffer Length: 1
+      Class: rviz_default_plugins/Path
       Color: 0; 200; 255
+      Enabled: true
+      Head Diameter: 0.30000001192092896
+      Head Length: 0.20000000298023224
+      Length: 0.30000001192092896
       Line Style: Billboards
-      Line Width: 0.05
-      Alpha: 1
-      Buffer Length: 1
+      Line Width: 0.05000000074505806
+      Name: Ruta planificada
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0
+      Pose Color: 255; 85; 255
       Pose Style: None
+      Radius: 0.029999999329447746
+      Shaft Diameter: 0.10000000149011612
+      Shaft Length: 0.10000000149011612
       Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
         Value: /plan
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
       Value: true
-    - Class: rviz_default_plugins/Path
-      Name: Trayectoria local
-      Enabled: true
-      Color: 255; 120; 0
-      Line Style: Billboards
-      Line Width: 0.04
-      Alpha: 1
+    - Alpha: 1
       Buffer Length: 1
+      Class: rviz_default_plugins/Path
+      Color: 255; 120; 0
+      Enabled: true
+      Head Diameter: 0.30000001192092896
+      Head Length: 0.20000000298023224
+      Length: 0.30000001192092896
+      Line Style: Billboards
+      Line Width: 0.03999999910593033
+      Name: Trayectoria local
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0
+      Pose Color: 255; 85; 255
       Pose Style: None
+      Radius: 0.029999999329447746
+      Shaft Diameter: 0.10000000149011612
+      Shaft Length: 0.10000000149011612
       Topic:
-        Value: /local_plan
         Depth: 5
         Durability Policy: Volatile
+        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
+        Value: /local_plan
       Value: true
-    - Class: nav2_rviz_plugins/ParticleCloud
-      Name: Particulas AMCL
-      Enabled: true
+    - Alpha: 1
+      Class: nav2_rviz_plugins/ParticleCloud
       Color: 0; 180; 0
-      Alpha: 1
+      Enabled: true
+      Max Arrow Length: 0.30000001192092896
+      Min Arrow Length: 0.019999999552965164
+      Name: Particulas AMCL
       Shape: Arrow (Flat)
-      Arrow Length: 0.15
       Topic:
-        Value: /particle_cloud
         Depth: 5
         Durability Policy: Volatile
+        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Best Effort
+        Value: /particle_cloud
       Value: true
-    - Class: rviz_default_plugins/Polygon
-      Name: Footprint
-      Enabled: true
+    - Alpha: 1
+      Class: rviz_default_plugins/Polygon
       Color: 0; 255; 0
-      Alpha: 1
+      Enabled: true
+      Name: Footprint
       Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
         Value: /local_costmap/published_footprint
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
       Value: true
-    - Class: rviz_default_plugins/Polygon
-      Name: Zona parada
-      Enabled: true
+    - Alpha: 1
+      Class: rviz_default_plugins/Polygon
       Color: 255; 0; 0
-      Alpha: 1
-      Topic:
-        Value: /zona_parada
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
-      Value: true
-    - Class: rviz_default_plugins/Polygon
-      Name: Zona lenta
       Enabled: true
-      Color: 255; 170; 0
-      Alpha: 1
+      Name: Zona parada
       Topic:
-        Value: /zona_lenta
         Depth: 5
         Durability Policy: Volatile
+        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
+        Value: /zona_parada
+      Value: true
+    - Alpha: 1
+      Class: rviz_default_plugins/Polygon
+      Color: 255; 170; 0
+      Enabled: true
+      Name: Zona lenta
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /zona_lenta
       Value: true
   Enabled: true
   Global Options:
@@ -245,37 +531,67 @@ Visualization Manager:
   Name: root
   Tools:
     - Class: rviz_default_plugins/Interact
+      Hide Inactive Objects: true
     - Class: rviz_default_plugins/MoveCamera
     - Class: rviz_default_plugins/Select
     - Class: rviz_default_plugins/Measure
+      Line color: 128; 128; 0
     - Class: rviz_default_plugins/SetInitialPose
+      Covariance x: 0.25
+      Covariance y: 0.25
+      Covariance yaw: 0.06853891909122467
       Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
         Value: /initialpose
     - Class: rviz_default_plugins/SetGoal
       Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
         Value: /goal_pose
     - Class: rviz_default_plugins/PublishPoint
+      Single click: true
       Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
         Value: /clicked_point
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
   Value: true
   Views:
     Current:
-      Class: rviz_default_plugins/Orbit
-      Name: Current View
-      Distance: 5.5
-      Focal Point:
-        X: 0.6
-        Y: 0
-        Z: 0.3
-      Focal Shape Fixed Size: true
-      Focal Shape Size: 0.05
+      Angle: 0
+      Class: rviz_default_plugins/TopDownOrtho
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
       Invert Z Axis: false
-      Near Clip Distance: 0.01
-      Pitch: 0.55
-      Yaw: 3.4
+      Name: Current View
+      Near Clip Distance: 0.009999999776482582
+      Scale: 76.89966583251953
       Target Frame: base_footprint
-      Value: Orbit (rviz_default_plugins)
+      Value: TopDownOrtho (rviz_default_plugins)
+      X: 0.6000000238418579
+      Y: 0
     Saved: ~
 Window Geometry:
-  Width: 1400
-  Height: 900
+  Displays:
+    collapsed: false
+  Height: 704
+  Hide Left Dock: false
+  Hide Right Dock: false
+  QMainWindow State: 000000ff00000000fd0000000100000000000001cb00000266fc0200000002fb000000100044006900730070006c006100790073010000003d0000019f000000c900fffffffb0000000a0056006900650077007301000001e2000000c1000000a400ffffff0000033f0000026600000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  Views:
+    collapsed: false
+  Width: 1296
+  X: 70
+  Y: 27

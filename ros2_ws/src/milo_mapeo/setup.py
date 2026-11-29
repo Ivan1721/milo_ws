@@ -17,7 +17,7 @@ setup(
         # Ventana "seta soltada -> LIBERAR" (ros2 run milo_mapeo aviso_parada)
         ('lib/' + package_name, ['scripts/aviso_parada', 'scripts/calibrar_giro', 'scripts/camara',
                                      'scripts/zonas_vidrio',
-                                     'scripts/ubicar']),
+                                     'scripts/ubicar', 'scripts/limitar_teleop']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,

@@ -3,6 +3,8 @@
   Igual al de Nav2 (navigate_to_pose_w_replanning_and_recovery) pero SIN Spin ni BackUp:
   atrás está el punto ciego del lidar y en este lugar hay vidrios. Si falla: limpia los costmaps,
   espera 3 s y reintenta (3 veces). Replanifica 1 vez por segundo.
+  Controlador: RPP (FollowPath, 0.6 m/s); si falla por obstáculo pasa a DWB (Esquivar, 0.2 m/s) hasta
+  el final de ese intento.
 -->
 <root main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree">
@@ -11,17 +13,21 @@
         <RateController hz="1.0">
           <RecoveryNode number_of_retries="1" name="ComputePathToPose">
             <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
-            <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+            <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap" server_timeout="1000"/>
           </RecoveryNode>
         </RateController>
         <RecoveryNode number_of_retries="1" name="FollowPath">
-          <FollowPath path="{path}" controller_id="FollowPath"/>
-          <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+          <!-- RPP (rápido) mientras la ruta esté libre; si se bloquea por un obstáculo, DWB (lento) lo esquiva -->
+          <Fallback name="SeguirOEsquivar">
+            <FollowPath path="{path}" controller_id="FollowPath"/>
+            <FollowPath path="{path}" controller_id="Esquivar"/>
+          </Fallback>
+          <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap" server_timeout="1000"/>
         </RecoveryNode>
       </PipelineSequence>
       <Sequence name="RecoveryActions">
-        <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
-        <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+        <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap" server_timeout="1000"/>
+        <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap" server_timeout="1000"/>
         <Wait wait_duration="3"/>
       </Sequence>
     </RecoveryNode>

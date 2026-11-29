@@ -9,13 +9,13 @@
 #   docs     scripts/revisar_docs.py: enlaces y anclas rotos, figuras en orden, \operatorname
 #            (GitHub no lo muestra) y que un «N de N pruebas» del informe coincida con el código.
 #
-# Corre en cada push a brazo y main, y en cada pull request. Si falla, la pestaña Actions del
+# Corre en cada push a brazo, integracion y main, y en cada pull request. Si falla, la pestaña Actions del
 # repo dice qué línea o qué documento. Para probarlo en tu PC, los mismos comandos de abajo.
 name: CI
 
 on:
   push:
-    branches: [brazo, main]
+    branches: [brazo, integracion, main]
   pull_request:
 
 # Un push nuevo a la misma rama cancela la corrida anterior que seguía en marcha.

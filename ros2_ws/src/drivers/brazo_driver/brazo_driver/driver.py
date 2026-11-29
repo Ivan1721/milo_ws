@@ -1,20 +1,27 @@
-"""Driver del brazo de Milo con el control de Xbox (arm_driver_node).
+"""Teleop de Milo con el control de Xbox: brazo + garra + ruedas (arm_driver_node).
 
-Habla con el Arduino Mega del brazo (firmware/brazo_mega, protocolo de texto a 115200) y abre una
-ventana con el estado de las 6 articulaciones. Con el control de Xbox:
+Habla con el Arduino Mega del brazo (firmware/brazo_mega, protocolo de texto a 115200), abre una
+ventana con el estado de las 6 articulaciones y la garra, y además maneja las ruedas publicando
+un Twist (``topico_ruedas``) que va al driver de la base. Con el control de Xbox:
 
-  - A (botón ``btn_cambiar``): selecciona la articulación siguiente (J1 -> J2 -> ... -> J6 -> J1).
-  - Joystick izquierdo, arriba/abajo (``eje``): mueve la articulación seleccionada; cuanto más se
-    empuja, más rápido (hasta ``vel_max`` pasos/s). Al soltarlo frena con la rampa.
+BRAZO Y GARRA (joystick derecho):
+  - A (botón ``btn_cambiar``): selecciona lo siguiente: J1 -> J2 -> ... -> J6 -> Garra -> J1.
+  - Joystick derecho, arriba/abajo (``eje``): mueve lo seleccionado; cuanto más se empuja, más
+    rápido. Articulaciones: hasta ``vel_max`` pasos/s; al soltarlo frena con la rampa.
+    Garra (servo del pin 7 del Mega, comando S del firmware): POR VELOCIDAD, arriba sube el
+    ángulo hacia ``servo_max`` y abajo lo baja hacia ``servo_min`` (hasta ``servo_vel`` °/s);
+    al soltarlo se queda donde está (no vuelve sola). Al conectar (y si el Mega se reinicia)
+    el servo nace en ``servo_inicial``.
+  - Gatillo derecho RT (``eje_deadman``): HOMBRE MUERTO del brazo y la garra. Solo se mueven
+    mientras está apretado (más de ``umbral_deadman``); al soltarlo el brazo frena con la rampa.
   - Y (``btn_home``): con el brazo quieto, la pose actual pasa a ser el nuevo home (todo en 0).
-  - B (``btn_parar``): parada en seco de todo (emergencia).
-  - Gatillo derecho RT (``eje_deadman``): HOMBRE MUERTO. El brazo solo se mueve mientras está
-    apretado (más de ``umbral_deadman``); al soltarlo frena con la rampa.
-  - Joystick derecho, arriba/abajo (``eje_servo``): mueve el servo de la garra (pin 9 del Mega,
-    comando S del firmware). Es por velocidad: cuanto más se empuja, más rápido cambia el ángulo
-    (hasta ``servo_vel`` °/s) y al soltarlo el servo se queda donde está. También necesita RT
-    apretado y se bloquea con la seta. Límites: ``servo_min`` .. ``servo_max``. El servo queda
-    suelto al encender; el primer movimiento parte de ``servo_inicial``.
+  - B (``btn_parar``): parada en seco de todo (brazo y ruedas).
+
+RUEDAS (joystick izquierdo), si ``ruedas`` es true:
+  - Mantener LB (``btn_ruedas``, hombre muerto de las ruedas) y mover el joystick izquierdo:
+    arriba/abajo (``eje_avance``) avanza/retrocede hasta ``vel_lineal`` m/s, izquierda/derecha
+    (``eje_giro``) gira hasta ``vel_giro`` rad/s. Al soltar LB se manda un Twist en cero y se
+    deja de publicar (así Nav2 puede retomar si está corriendo). Con la seta, en cero.
 
 Seta de emergencia física: la misma del driver de la hoverboard (botón NC entre el pin 1 y el
 pin 7 del header de la Jetson, gpiochip0 línea 144), leída con gpioget a 20 Hz: suelta = 1,
@@ -58,11 +65,13 @@ import tkinter as tk
 
 import rclpy
 import serial
+from geometry_msgs.msg import Twist
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
 
 N = 6
+GARRA = N                             # índice de la garra en la selección (después de J6)
 JS_EVENT = struct.Struct('IhBB')      # tiempo [ms], valor, tipo, número
 JS_BOTON, JS_EJE, JS_INIT = 0x01, 0x02, 0x80
 MARGEN_FRENO = 0.9                    # el mismo del firmware
@@ -71,10 +80,11 @@ MARGEN_FRENO = 0.9                    # el mismo del firmware
 class Joystick(threading.Thread):
     """Lee /dev/input/js0 en segundo plano; se reconecta solo si el control se apaga."""
 
-    def __init__(self, ruta, al_pulsar):
+    def __init__(self, ruta, al_pulsar, botones):
         super().__init__(daemon=True)
         self.ruta = ruta
         self.al_pulsar = al_pulsar
+        self.botones = botones        # número -> apretado ahora
         self.ejes = {}
         self.nombre = ''
         self.conectado = False
@@ -86,6 +96,7 @@ class Joystick(threading.Thread):
                     self.nombre = self._leer_nombre(f)
                     self.conectado = True
                     self.ejes = {}
+                    self.botones.clear()
                     while True:
                         if not select.select([f], [], [], 0.5)[0]:
                             continue
@@ -95,12 +106,15 @@ class Joystick(threading.Thread):
                         _, valor, tipo, numero = JS_EVENT.unpack(datos)
                         if tipo & JS_EJE:
                             self.ejes[numero] = valor / 32767.0
-                        elif tipo & JS_BOTON and valor == 1 and not tipo & JS_INIT:
-                            self.al_pulsar(numero)
+                        elif tipo & JS_BOTON:
+                            self.botones[numero] = valor == 1
+                            if valor == 1 and not tipo & JS_INIT:
+                                self.al_pulsar(numero)
             except OSError:
                 pass
             self.conectado = False
             self.ejes = {}
+            self.botones.clear()
             time.sleep(1.0)
 
     @staticmethod
@@ -129,7 +143,7 @@ class BrazoDriver(Node):
         p('zona_muerta', 0.15)
         p('adelanto', 0.2)            # [s] qué tan adelante va el destino de cada G
         p('periodo', 0.05)            # [s] lazo de control (20 Hz)
-        p('eje', 1)                   # joystick izquierdo vertical
+        p('eje', 3)                   # joystick derecho vertical (brazo y garra)
         p('invertir_eje', True)       # en js0 arriba es negativo: arriba = sentido positivo
         p('btn_cambiar', 0)           # A
         p('btn_parar', 1)             # B
@@ -137,20 +151,27 @@ class BrazoDriver(Node):
         # Hombre muerto: gatillo derecho RT (eje 4 = ABS_GAS; suelto -1, a fondo +1). LT es el 5.
         p('eje_deadman', 4)
         p('umbral_deadman', 0.5)      # 0 = suelto, 1 = a fondo
-        # Servo de la garra (pin 9 del Mega) con el joystick derecho vertical (eje 3; el 2 es el
-        # horizontal).
-        p('eje_servo', 3)
-        p('invertir_eje_servo', True)  # arriba = ángulo mayor
-        p('servo_vel', 90.0)          # [°/s] con el joystick a fondo
-        p('servo_min', 0)             # [°] (el firmware además limita a 0..180)
-        p('servo_max', 180)
-        p('servo_inicial', 90)        # [°] desde dónde parte si el servo estaba suelto
+        # Servo de la garra (pin 7 del Mega): se elige con A (después de J6) y se mueve con el
+        # mismo joystick que el brazo (``eje``). Arriba = ángulo mayor.
+        p('servo_vel', 100.0)         # [°/s] con el joystick a fondo
+        p('servo_min', 0)             # [°] mínimo (el firmware v5 limita a 0..297)
+        p('servo_max', 297)           # [°] máximo (0° = 400 µs, 297° = 2600 µs)
+        p('servo_inicial', 14)        # [°] ángulo al conectar (14° = 500 µs)
         # Seta física (como en hoverboard_bridge). estop_gpio_line < 0 la desactiva.
         p('estop_gpio_chip', 'gpiochip0')
         p('estop_gpio_line', 144)     # pin 7 del header = GPIO09 = PAC.06
         p('estop_gpio_period', 0.05)  # [s]
         p('estop_gpio_fail', 1.0)     # [s] sin poder leer el pin -> presionada
         p('estop_gpio_debounce', 3)   # lecturas seguidas en 0 para darla por presionada
+        # Ruedas con el joystick izquierdo (Twist -> limitar_teleop -> driver de la base).
+        p('ruedas', True)
+        p('topico_ruedas', '/cmd_vel_teleop_crudo')
+        p('btn_ruedas', 6)            # LB: hombre muerto de las ruedas
+        p('eje_avance', 1)            # joystick izquierdo vertical (arriba negativo en js0)
+        p('eje_giro', 0)              # joystick izquierdo horizontal (izquierda negativo en js0)
+        p('vel_lineal', 0.3)          # [m/s] a fondo (limitar_teleop recorta igual)
+        p('vel_giro', 0.4)            # [rad/s] a fondo
+        p('periodo_ruedas', 0.05)     # [s] 20 Hz
         # Solo para mostrar grados en la ventana: 200 pasos x 1/8 micropaso x 38.4:1 / 360°.
         p('pasos_por_grado', [170.667] * N)
         p('nombres', ['J1', 'J2', 'J3', 'J4', 'J5', 'J6'])
@@ -159,10 +180,18 @@ class BrazoDriver(Node):
             'port', 'joystick', 'vel_max', 'aceleracion', 'zona_muerta', 'adelanto', 'periodo',
             'eje', 'invertir_eje', 'btn_cambiar', 'btn_parar', 'btn_home', 'pasos_por_grado',
             'nombres', 'eje_deadman', 'umbral_deadman', 'estop_gpio_chip', 'estop_gpio_line',
-            'estop_gpio_period', 'estop_gpio_fail', 'estop_gpio_debounce', 'eje_servo',
-            'invertir_eje_servo', 'servo_vel', 'servo_min', 'servo_max', 'servo_inicial')}
+            'estop_gpio_period', 'estop_gpio_fail', 'estop_gpio_debounce', 'servo_vel',
+            'servo_min', 'servo_max', 'servo_inicial', 'ruedas', 'topico_ruedas', 'btn_ruedas',
+            'eje_avance', 'eje_giro', 'vel_lineal', 'vel_giro', 'periodo_ruedas')}
 
         self.pub = self.create_publisher(JointState, '/arm/joint_steps', 10)
+        self.botones = {}             # botón -> apretado (lo llena el hilo del joystick)
+        self.ruedas_cmd = (0.0, 0.0)  # último (lineal, giro) mandado, para la ventana
+        self.ruedas_activas = False   # LB apretado en el último ciclo
+        self.ceros_pendientes = 0     # Twists en cero que faltan mandar al soltar LB
+        if self.cfg['ruedas']:
+            self.pub_ruedas = self.create_publisher(Twist, self.cfg['topico_ruedas'], 10)
+            self.create_timer(self.cfg['periodo_ruedas'], self._ruedas)
 
         self.lock = threading.Lock()  # estado compartido con la ventana
         self.ser_lock = threading.Lock()  # una pregunta/respuesta a la vez por el puerto
@@ -188,7 +217,7 @@ class BrazoDriver(Node):
             self.seta_estado = 'DESACTIVADA'
             self.get_logger().warn('Seta de emergencia DESACTIVADA (estop_gpio_line < 0)')
 
-        self.js = Joystick(self.cfg['joystick'], self._boton)
+        self.js = Joystick(self.cfg['joystick'], self._boton, self.botones)
         self.js.start()
         threading.Thread(target=self._lazo, daemon=True).start()
 
@@ -236,8 +265,8 @@ class BrazoDriver(Node):
             self._msg('El Arduino se REINICIÓ: cuenta 0 pasos donde esté el brazo. Si no está en '
                       'su pose cero, llévalo con el control y pulsa Y.')
         else:
-            self._msg('Listo (el Arduino siguió con su cuenta). A: articulación · joystick izq.: '
-                      'mover · der.: garra · Y: home · B: parar')
+            self._msg('Listo (el Arduino siguió con su cuenta). RT + joystick der.: brazo/garra '
+                      '(A cambia) · LB + joystick izq.: ruedas · Y: home · B: parar')
         self.get_logger().info(f'Conectado a {self.cfg["port"]} ({self.estado_conexion}, '
                                f'{"se reinició" if reinicio else "sin reiniciar"})')
         return ser
@@ -303,8 +332,31 @@ class BrazoDriver(Node):
     def _stick(self):
         return self._eje_con_zona(self.cfg['eje'], self.cfg['invertir_eje'])
 
-    def _stick_servo(self):
-        return self._eje_con_zona(self.cfg['eje_servo'], self.cfg['invertir_eje_servo'])
+    def _ruedas(self):
+        """Timer (20 Hz): joystick izquierdo + LB -> Twist de las ruedas.
+
+        Mientras LB está apretado publica siempre (aunque el stick esté al centro, en cero). Al
+        soltar LB, perder el control o con la seta manda 3 Twists en cero y deja de publicar.
+        """
+        lb = self.js.conectado and self.botones.get(self.cfg['btn_ruedas'], False)
+        if lb and not self.seta:
+            lin = self._eje_con_zona(self.cfg['eje_avance'], True) * self.cfg['vel_lineal']
+            giro = self._eje_con_zona(self.cfg['eje_giro'], True) * self.cfg['vel_giro']
+            self._twist(lin, giro)
+            self.ruedas_activas = True
+            self.ceros_pendientes = 3
+        else:
+            self.ruedas_activas = False
+            if self.ceros_pendientes > 0:
+                self._twist(0.0, 0.0)
+                self.ceros_pendientes -= 1
+
+    def _twist(self, lin, giro):
+        m = Twist()
+        m.linear.x = float(lin)
+        m.angular.z = float(giro)
+        self.pub_ruedas.publish(m)
+        self.ruedas_cmd = (lin, giro)
 
     def _eje_con_zona(self, numero, invertir):
         x = self.js.eje(numero)
@@ -364,7 +416,6 @@ class BrazoDriver(Node):
             pedidos, self.pedidos = self.pedidos, []
 
         stick = self._stick()
-        stick_servo = self._stick_servo()
         deadman = self._deadman_ok()
 
         # Seta: al presionarla, parada en seco y bloqueo hasta soltarla + soltar el gatillo.
@@ -382,9 +433,9 @@ class BrazoDriver(Node):
                 self.bloqueado = False
                 self.get_logger().info('Seta suelta y gatillo suelto: rearmado')
                 self._msg('Rearmado. Aprieta RT y mueve el joystick.')
-        if self.bloqueado or not deadman:
+        servo_libre = deadman and not self.bloqueado
+        if not servo_libre:
             stick = 0.0               # sin hombre muerto (o con la seta) no se mueve nada
-            stick_servo = 0.0
 
         for b in pedidos:
             if b == self.cfg['btn_parar']:
@@ -394,8 +445,8 @@ class BrazoDriver(Node):
                 self._msg('PARADA (B). Todo quieto donde está.')
             elif b == self.cfg['btn_cambiar']:
                 with self.lock:
-                    self.sel = (self.sel + 1) % N
-                self._msg(f'Seleccionada {self.cfg["nombres"][self.sel]}')
+                    self.sel = (self.sel + 1) % (N + 1)
+                self._msg(f'Seleccionada {self._nombre_sel()}')
             elif b == self.cfg['btn_home']:
                 if self.moviendo or self.activa is not None:
                     self._msg('Home: primero suelta el joystick y espera a que se detenga.')
@@ -411,6 +462,10 @@ class BrazoDriver(Node):
 
         a = self.cfg['aceleracion']
         sel = self.sel
+        # Con la garra seleccionada el joystick mueve el servo; el brazo solo termina de frenar.
+        stick_servo = stick if sel == GARRA else 0.0
+        if sel == GARRA:
+            stick = 0.0
         # Si se cambió de articulación con la anterior todavía frenando, esperar a que pare.
         otra_frenando = self.activa is not None and self.activa != sel
         if stick != 0.0 and not (otra_frenando and self.moviendo):
@@ -435,7 +490,9 @@ class BrazoDriver(Node):
             self.activa = None
             self.v_est[j] = 0.0
 
-        self._mover_servo(stick_servo, dt)
+        self._mover_servo(stick_servo, servo_libre, dt)
+        if self.cfg['ruedas'] and any(b == self.cfg['btn_parar'] for b in pedidos):
+            self._twist(0.0, 0.0)
 
         msg = JointState()
         msg.header.stamp = self.get_clock().now().to_msg()
@@ -443,20 +500,36 @@ class BrazoDriver(Node):
         msg.position = [float(x) for x in pos]
         self.pub.publish(msg)
 
-    def _mover_servo(self, stick, dt):
-        """Joystick derecho: cambia el ángulo del servo a stick x servo_vel °/s (comando S).
+    def _nombre_sel(self, sel=None):
+        sel = self.sel if sel is None else sel
+        return 'Garra' if sel == GARRA else self.cfg['nombres'][sel]
 
-        Solo se manda un S cuando cambia el ángulo entero, así no se llena el puerto.
+    def _mover_servo(self, stick, libre, dt):
+        """Joystick derecho (con la garra seleccionada) -> servo POR VELOCIDAD (comando S).
+
+        Arriba sube el ángulo y abajo lo baja, a stick x servo_vel °/s, entre servo_min y
+        servo_max. Al soltar el joystick la garra se queda donde está (no vuelve sola). Sin RT
+        (libre = False) o con la seta no se mueve. Si el servo está suelto (recién conectado o
+        Mega reiniciado), nace en servo_inicial. Solo se manda un S cuando cambia el ángulo entero.
         """
-        if stick == 0.0:
-            return
         lo, hi = self.cfg['servo_min'], self.cfg['servo_max']
-        if self.servo_obj is None:    # suelto: parte del ángulo inicial
-            self.servo_obj = float(self.servo if self.servo >= 0 else self.cfg['servo_inicial'])
-        self.servo_obj = min(hi, max(lo, self.servo_obj + stick * self.cfg['servo_vel'] * dt))
-        angulo = int(round(self.servo_obj))
-        if angulo == self.servo:
+        if self.servo < 0:            # suelto: nace en el ángulo inicial (salvo con la seta)
+            if self.seta or self.bloqueado:
+                return
+            inicial = min(hi, max(lo, self.cfg['servo_inicial']))
+            self.servo_obj = float(inicial)
+            self._mandar_servo(inicial)
             return
+        if not libre or stick == 0.0:
+            self.servo_obj = None     # quieto: al volver a mover parte de donde quedó
+            return
+        actual = self.servo_obj if self.servo_obj is not None else float(self.servo)
+        self.servo_obj = min(hi, max(lo, actual + stick * self.cfg['servo_vel'] * dt))
+        angulo = int(round(self.servo_obj))
+        if angulo != self.servo:
+            self._mandar_servo(angulo)
+
+    def _mandar_servo(self, angulo):
         r = self._cmd(f'S {angulo}')
         if r.startswith('OK S'):
             with self.lock:
@@ -470,6 +543,11 @@ class BrazoDriver(Node):
             self._msg(f'El Arduino rechazó el G: {r}')
 
     def cerrar(self):
+        if self.cfg['ruedas']:
+            try:
+                self._twist(0.0, 0.0)
+            except Exception:
+                pass
         if self.ser is not None and self.ser.is_open:
             try:
                 self._cmd('X')
@@ -483,7 +561,7 @@ class Ventana:
     def __init__(self, nodo):
         self.n = nodo
         self.root = tk.Tk()
-        self.root.title('Brazo de Milo')
+        self.root.title('Control de Milo: brazo + ruedas')
         self.root.configure(bg='#1e1e1e', padx=16, pady=12)
         fuente = ('DejaVu Sans', 13)
         grande = ('DejaVu Sans Mono', 16, 'bold')
@@ -502,9 +580,10 @@ class Ventana:
                 w.grid(row=j + 1, column=c, padx=4, pady=3, sticky='we')
             self.filas.append((nombre, pasos, grados, barra))
 
-        # Servo de la garra (joystick derecho).
-        tk.Label(self.root, text='Garra', font=grande, width=4, bg='#2b2b2b', fg='#cccccc').grid(
-            row=N + 1, column=0, padx=4, pady=(8, 3), sticky='we')
+        # Servo de la garra (se elige con A después de J6).
+        self.lbl_garra = tk.Label(self.root, text='Garra', font=grande, width=4, bg='#2b2b2b',
+                                  fg='#cccccc')
+        self.lbl_garra.grid(row=N + 1, column=0, padx=4, pady=(8, 3), sticky='we')
         self.lbl_servo = tk.Label(self.root, font=grande, width=21, anchor='e', bg='#2b2b2b',
                                   fg='#cccccc')
         self.lbl_servo.grid(row=N + 1, column=1, columnspan=2, padx=4, pady=(8, 3), sticky='we')
@@ -512,14 +591,22 @@ class Ventana:
                                      bg='#2b2b2b')
         self.barra_servo.grid(row=N + 1, column=3, padx=4, pady=(8, 3), sticky='we')
 
+        # Ruedas (joystick izquierdo + LB).
+        tk.Label(self.root, text='Ruedas', font=grande, width=6, bg='#2b2b2b', fg='#cccccc').grid(
+            row=N + 6, column=0, padx=4, pady=(8, 3), sticky='we')
+        self.lbl_ruedas = tk.Label(self.root, font=grande, width=21, anchor='e', bg='#2b2b2b',
+                                   fg='#cccccc')
+        self.lbl_ruedas.grid(row=N + 6, column=1, columnspan=3, padx=4, pady=(8, 3), sticky='we')
+
         self.lbl_msg = tk.Label(self.root, font=fuente, bg='#1e1e1e', fg='#ffd166', anchor='w',
                                 wraplength=640, justify='left')
         self.lbl_msg.grid(row=N + 2, column=0, columnspan=4, sticky='we', pady=(10, 2))
         self.lbl_seguridad = tk.Label(self.root, font=('DejaVu Sans', 14, 'bold'), anchor='w',
                                       padx=8, pady=4)
         self.lbl_seguridad.grid(row=N + 5, column=0, columnspan=4, sticky='we', pady=(8, 0))
-        ayuda = ('Mantén RT (hombre muerto) + joystick izq. ↑↓: mover · joystick der. ↑↓: garra'
-                 '\nA: cambiar articulación   ·   Y: fijar HOME (todo en 0)   ·   B: parar')
+        ayuda = ('BRAZO: RT (hombre muerto) + joystick der. ↑↓ · A: J1→…→J6→Garra'
+                 '\nRUEDAS: LB (hombre muerto) + joystick izq. (↑↓ avanzar, ←→ girar)'
+                 '\nY: fijar HOME del brazo (todo en 0)   ·   B: parar todo')
         tk.Label(self.root, text=ayuda, font=('DejaVu Sans', 11), bg='#1e1e1e', fg='#888888',
                  anchor='w', justify='left').grid(row=N + 3, column=0, columnspan=4, sticky='we')
         self.lbl_js = tk.Label(self.root, font=('DejaVu Sans', 10), bg='#1e1e1e', fg='#666666',
@@ -549,10 +636,21 @@ class Ventana:
         else:
             self.lbl_seguridad.config(text=f'○ Aprieta RT para mover   ·   seta: {n.seta_estado}',
                                       bg='#3a3a3a', fg='#dddddd')
-        stick_servo = n._stick_servo()
         if not dm_ok or n.bloqueado:
             stick = 0.0
-            stick_servo = 0.0
+        stick_servo = stick if sel == GARRA else 0.0
+        garra_sel = sel == GARRA
+        for w in (self.lbl_garra, self.lbl_servo):
+            w.config(bg='#2d6cdf' if garra_sel else '#2b2b2b',
+                     fg='white' if garra_sel else '#cccccc')
+        if not n.cfg['ruedas']:
+            self.lbl_ruedas.config(text='desactivadas', bg='#2b2b2b', fg='#888888')
+        elif n.ruedas_activas:
+            lin, giro = n.ruedas_cmd
+            self.lbl_ruedas.config(text=f'LB ● {lin:+.2f} m/s  {giro:+.2f} rad/s', bg='#2a9d3f',
+                                   fg='white')
+        else:
+            self.lbl_ruedas.config(text='LB suelto: quietas', bg='#2b2b2b', fg='#cccccc')
         self.lbl_servo.config(text=f'{servo:d}°' if servo >= 0 else 'suelto')
         b = self.barra_servo
         b.delete('all')
@@ -572,15 +670,15 @@ class Ventana:
             pasos.config(text=f'{pos[j]:d} p')
             grados.config(text=f'{pos[j] / n.cfg["pasos_por_grado"][j]:+.1f}°')
             barra.delete('all')
-            if activa and stick != 0.0:
+            if activa and stick != 0.0 and sel != GARRA:
                 medio = 110
                 barra.create_rectangle(medio, 3, medio + stick * 105, 17, fill='#06d6a0', width=0)
             barra.create_line(110, 0, 110, 20, fill='#555555')
         self.lbl_msg.config(text=msg)
         self.lbl_js.config(text=f'último botón pulsado: {ub if ub is not None else "-"}   '
                                 f'·   eje {n.cfg["eje"]} = {n._stick():+.2f}   '
-                                f'·   eje {n.cfg["eje_servo"]} = {n._stick_servo():+.2f}   '
-                                f'·   RT = {dm:.2f}')
+                                f'·   RT = {dm:.2f}   ·   LB = '
+                                f'{"sí" if n.botones.get(n.cfg["btn_ruedas"]) else "no"}')
         self.root.after(50, self._refrescar)
 
 

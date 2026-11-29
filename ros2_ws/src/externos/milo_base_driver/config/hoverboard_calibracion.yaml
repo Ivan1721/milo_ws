@@ -6,6 +6,8 @@ tick_sign_left: -1
 tick_sign_right: -1
 ticks_per_rev_measured: [90.6, 90.0]
 # [f_izq, f_der] (RPM hacia adelante) = mix @ [speed, steer]
-mix: [-0.99375, -0.49375, -1.00591, 0.49307]
+# 18-11-2026: 1ª fila x1.028 (antes -0.99375, -0.49375). Con swap_wheels es la rueda DERECHA del robot,
+# que en el suelo a 0.6 m/s iba 2.8 % más rápida que lo pedido (bag de navegación).
+mix: [-1.0216, -0.5076, -1.00591, 0.49307]
 # Las ruedas del firmware están cruzadas respecto del robot (giro invertido, probado 10-11-2026)
 swap_wheels: true

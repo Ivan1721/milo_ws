@@ -9,3 +9,7 @@ services:
     volumes:
       # Todos los dispositivos (/dev/ttyUSB0, /dev/rplidar, /dev/hoverboard...) visibles adentro.
       - /dev:/dev
+      # Carpeta jetson/ del repo (robot.sh del equipo de navegación, sus mapas y el parche de tf2_ros),
+      # visible adentro como /jetson: así "./robot.sh equipo ..." corre ese mismo script dentro del
+      # contenedor y los mapas quedan en jetson/mapas, los mismos que usa la Jetson.
+      - ../jetson:/jetson:rw

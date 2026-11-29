@@ -1,4 +1,4 @@
-# Parámetros del driver del brazo (ros2 launch brazo_driver brazo.launch.py).
+# Parámetros del teleop de Milo: brazo + garra + ruedas (ros2 launch brazo_driver brazo.launch.py).
 arm_driver_node:
   ros__parameters:
     # Por id: el CH340 del Mega del BRAZO. (El de la hoverboard es usb-1a86_USB_Serial: no confundir.)
@@ -11,22 +11,20 @@ arm_driver_node:
     periodo: 0.05          # [s]
     # Control Xbox por Bluetooth (hid-generic, /dev/input/js0). Si un botón no coincide, la
     # ventana muestra el número del último botón pulsado.
-    eje: 1                 # joystick izquierdo, vertical
+    eje: 3                 # joystick DERECHO, vertical: brazo y garra
     invertir_eje: true     # arriba = sentido positivo
-    btn_cambiar: 0         # A: siguiente articulación
+    btn_cambiar: 0         # A: siguiente (J1 -> ... -> J6 -> Garra -> J1)
     btn_parar: 1           # B: parada en seco
     btn_home: 4            # Y: la pose actual pasa a ser el home (todo en 0)
     # Hombre muerto: el brazo solo se mueve con el gatillo derecho RT apretado (eje 4; LT = 5).
     eje_deadman: 4
     umbral_deadman: 0.5    # 0 = suelto, 1 = a fondo
-    # Servo de la garra (pin 9 del Mega) con el joystick DERECHO vertical (eje 3; el 2 es el
-    # horizontal). Por velocidad: al soltar el joystick se queda donde está. También pide RT.
-    eje_servo: 3
-    invertir_eje_servo: true   # arriba = ángulo mayor
+    # Servo de la garra (pin 7 del Mega): se elige con A (después de J6) y se mueve con el mismo
+    # joystick derecho. POR VELOCIDAD: arriba abre hacia servo_max, abajo cierra hacia servo_min;
+    # al soltarlo se queda donde está (no vuelve sola). Solo con RT apretado.
     servo_vel: 100.0       # [°/s] con el joystick a fondo
     # Firmware v5: 0° = 400 µs .. 297° = 2600 µs. Con todo el rango la garra llega a sus dos
-    # topes (probado por el equipo el 25-11-2026). Arriba abre (hacia servo_max), abajo cierra.
-    # Si un tope fuerza el servo, bajar servo_max / subir servo_min.
+    # topes (probado el 25-11-2026). Si un tope fuerza el servo, bajar servo_max / subir servo_min.
     servo_min: 0           # [°] mínimo (el firmware v5 limita a 0..297)
     servo_max: 297         # [°] máximo
     servo_inicial: 14      # [°] al conectar el servo nace aquí (14° = 500 µs = el 0° de antes)
@@ -36,3 +34,13 @@ arm_driver_node:
     estop_gpio_period: 0.05
     estop_gpio_fail: 1.0   # [s] sin poder leer el pin -> se toma como presionada
     estop_gpio_debounce: 3
+    # Ruedas con el joystick IZQUIERDO + LB (hombre muerto). Publica un Twist en topico_ruedas;
+    # milo_teleop.sh lo pasa por limitar_teleop (milo_mapeo) al driver de la base (/cmd_vel, o
+    # /cmd_vel_teleop si la navegación está corriendo). ruedas: false = solo brazo.
+    ruedas: true
+    topico_ruedas: /cmd_vel_teleop_crudo
+    btn_ruedas: 6          # LB (Xbox por Bluetooth)
+    eje_avance: 1          # joystick izquierdo, vertical
+    eje_giro: 0            # joystick izquierdo, horizontal
+    vel_lineal: 0.3        # [m/s] a fondo (lo mismo que ./robot.sh teleop)
+    vel_giro: 0.4          # [rad/s] a fondo

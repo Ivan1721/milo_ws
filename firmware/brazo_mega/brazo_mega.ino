@@ -78,7 +78,7 @@ const int N = 6;                                     // articulaciones J1..J6
 //                              J1  J2  J3  J4  J5  J6
 const uint8_t PIN_STEP[N] = {45, 47, 49, 51, 53, 43};  // a PUL- (positivo común) o PUL+
 const uint8_t PIN_DIR[N]  = {44, 46, 48, 50, 52, 42};  // a DIR- (positivo común) o DIR+
-const int PIN_SERVO = 9;                             // señal del servo de la garra
+const int PIN_SERVO = 7;                             // señal del servo de la garra (27-nov-2026: antes el 9)
 const int PIN_LED = LED_BUILTIN;                     // pin 13: encendido mientras algo se mueve
 
 // true = positivo común (señales activas en bajo, el brazo armado); false = cátodo común (v2).

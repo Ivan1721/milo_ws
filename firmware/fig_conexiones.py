@@ -36,7 +36,7 @@ SALIDA = os.path.join(AQUI, 'img')
 # J1/J3 NEMA23 0.70 kg, J2 NEMA23 1.60 kg, J4-J6 NEMA17).
 PINES = {1: (45, 44), 2: (47, 46), 3: (49, 48), 4: (51, 50), 5: (53, 52), 6: (43, 42)}
 MOTOR = {1: 'NEMA 23', 2: 'NEMA 23', 3: 'NEMA 23', 4: 'NEMA 17', 5: 'NEMA 17', 6: 'NEMA 17'}
-PIN_SERVO = 9
+PIN_SERVO = 7
 
 # Colores: uno por articulación (distinguibles y oscuros para leerse sobre blanco), y los de
 # siempre en electrónica: rojo = positivo de una fuente, negro = GND.
@@ -112,7 +112,7 @@ def figura_general():
     ax.text(bx0 + 0.25, by0 + 0.35, 'jack sin usar (lo alimenta el USB)', fontsize=7,
             color='#d8eef5', zorder=6)
 
-    # --- Cabezal superior (pines 0-21): solo el 9 se usa ---
+    # --- Cabezal superior (pines 0-21): solo se usa el del servo (PIN_SERVO) ---
     yt = by0 + bh - 0.35
     xs_sup = [bx0 + 1.6 + 0.36 * i for i in range(18)]
     nombres_sup = ['GND', '13', '12', '11', '10', '9', '8', '', '7', '6', '5', '4', '3', '2',

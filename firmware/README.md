@@ -11,7 +11,7 @@ flowchart LR
   N -- "/joint_states" --> M
   N -- "USB serie: G, E, S..." --> A["Arduino Mega<br/>brazo_mega.ino"]
   A -- "STEP / DIR" --> D["6 TB6600 -> motores J1..J6"]
-  A -- "PWM pin 9" --> S["servo de la garra"]
+  A -- "PWM pin 7" --> S["servo de la garra"]
 ```
 
 | Archivo | Qué es |
@@ -59,7 +59,7 @@ Xbox** con el que el equipo movió el brazo armado está en `ros2_ws/src/drivers
   ENA de los TB6600 sin conectar (siempre habilitados: si se deshabilitan, J2 y J3 caen por el
   peso). El pin 53 es también SS del SPI, sin conflicto mientras no se use SPI.
 - **El servo de la garra no se alimenta desde el Arduino:** va a una fuente de 5-6 V aparte, con la
-  GND unida a la del Arduino; del pin 9 solo sale la señal.
+  GND unida a la del Arduino; del pin 7 solo sale la señal.
 - **Pines libres** para lo que venga (la seta, finales de carrera): 2-8, 10-12 y 22-41. El 2 y el 3
   además pueden avisar al instante por interrupción (INT4/INT5); 0-1 son el USB y 13 el LED.
 
@@ -69,11 +69,11 @@ Todo el sistema: el Arduino, los 6 drivers con sus motores, el servo y las dos f
 articulación tiene un color; la línea continua es STEP (al borne PUL− del driver) y la punteada es
 DIR (al borne DIR−); PUL+ y DIR+ de los 6 van juntos al 5V del Arduino (en rojo).
 
-![Diagrama de conexiones: Arduino Mega 2560 con los pines 42 a 53 del cabezal doble cableados a seis drivers TB6600 (J1 pines 45 y 44, J2 47 y 46, J3 49 y 48, J4 51 y 50, J5 53 y 52, J6 43 y 42), cada driver a su motor y a una fuente de 24 V; el pin 9 al servo de la garra, que tiene su propia fuente de 5-6 V; todas las GND unidas](img/conexiones_mega.png)
+![Diagrama de conexiones: Arduino Mega 2560 con los pines 42 a 53 del cabezal doble cableados a seis drivers TB6600 (J1 pines 45 y 44, J2 47 y 46, J3 49 y 48, J4 51 y 50, J5 53 y 52, J6 43 y 42), cada driver a su motor y a una fuente de 24 V; el pin 7 al servo de la garra, que tiene su propia fuente de 5-6 V; todas las GND unidas](img/conexiones_mega.png)
 
 Un driver en detalle (J1; los otros iguales con sus pines) y el servo:
 
-![Detalle del cableado de un TB6600: 5V del Arduino a PUL+ y DIR+, pin 45 a PUL−, pin 44 a DIR−, ENA sin conectar; VCC y GND a la fuente de 24 V; A+, A−, B+, B− a las dos bobinas del motor. Servo: señal al pin 9, + y − a una fuente de 5-6 V cuya GND se une a la del Arduino](img/conexion_tb6600.png)
+![Detalle del cableado de un TB6600: 5V del Arduino a PUL+ y DIR+, pin 45 a PUL−, pin 44 a DIR−, ENA sin conectar; VCC y GND a la fuente de 24 V; A+, A−, B+, B− a las dos bobinas del motor. Servo: señal al pin 7, + y − a una fuente de 5-6 V cuya GND se une a la del Arduino](img/conexion_tb6600.png)
 
 Es un **esquema**, no un plano: al conectar, guiarse por el número impreso junto a cada pin de la
 placa. Las señales van en **positivo común**, como las cableó el equipo: PUL+ y DIR+ al 5V del
@@ -217,8 +217,44 @@ Jetson y el PC»). En orden:
    primero llega y después abre o cierra. **PARAR** (o la seta) corta. **Guardar archivo** la deja
    en `ros2_ws/rutinas/` para otro día (sirve solo si el brazo arrancó en la misma pose de
    arranque y el objeto está en el mismo lugar: no usa la cámara ni revisa choques).
+   **Para el orquestador** (28-nov-2026): guardar la rutina con el nombre del objeto
+   (`ros2_ws/rutinas/redbull.yaml`) y, una sola vez, llevar el brazo a una pose recogida y apretar
+   **Guardar pose retraída** (`retraida.yaml`). Cuando el orquestador de HRI manda el objeto por
+   `/garra/agarrar` (`std_msgs/String`, por ejemplo `redbull`), la ventana reproduce esa rutina
+   (si no hay archivo con ese nombre, la que está cargada), se retrae sin soltar el objeto y recién
+   ahí publica `True` en `/garra/tiene_objeto` (`std_msgs/Bool`; `False` si no pudo). Probarlo a
+   mano: `ros2 topic pub --once /garra/agarrar std_msgs/msg/String "{data: redbull}"` y, en otra
+   terminal, `ros2 topic echo /garra/tiene_objeto`. El orquestador espera el aviso 60 s como
+   máximo: la rutina tiene que durar menos. `True` quiere decir «hizo la rutina entera»: el servo
+   no mide si de verdad hay un objeto entre los dedos.
+   **Ojo con el nombre del archivo:** el orquestador manda SU nombre de clase (el de su
+   `nombres.yaml`): `redbull_can`, `rubik_cube`, `pringles`, `bottle`, `bowl`, `card`, `fork`,
+   `spoon`, `cup`, `bag`. La rutina del Red Bull se guarda entonces como `redbull_can.yaml`.
+   Desde el 29-nov la ventana contesta también los otros dos pedidos del orquestador:
+   - **Entregar** (`/garra/entregar`, `Bool`): si existe `rutinas/entregar.yaml` (por ejemplo,
+     estirar el brazo hacia la persona) la hace sin soltar; abre la garra, espera 3 s, publica
+     `True` en `/garra/entregado` y se recoge a la pose retraída. Sin ese archivo abre la garra
+     donde está. El orquestador espera 30 s.
+   - **La bolsa** (`/garra/proceder`, `Bool`): reproduce `rutinas/bag.yaml` + pose retraída y
+     contesta por `/garra/tiene_objeto`, igual que un agarre.
+   Para ensayar todo el reto sin el robot: `bash ros2_ws/src/andesrobot_arm/scripts/prueba_orquestador.sh`
+   (corre el orquestador de HRI de verdad contra el brazo con el Arduino falso; ver
+   `docs/comunicaciones/README.md`, sección 6).
 7. **Terminar:** Ctrl+C en la terminal del PC (apaga también el driver de la Orin); llevar el
    brazo a reposo con el control y cortar los 24 V sosteniendo el brazo (paso 11).
+
+**Milo entero en el PC: ruedas, lidar, navegación y brazo** (29-nov-2026): con el hoverboard, el
+RPLIDAR y el Arduino del brazo (y si se quiere la Gemini) enchufados al PC:
+
+```bash
+./robot.sh todo
+```
+
+mapea con el stack del equipo y abre el brazo (MoveIt, sliders, grabar y reproducir). Con un mapa
+guardado en `jetson/mapas/`, `./robot.sh todo navegar <mapa>` navega en vez de mapear. Corre todo
+en el mismo contenedor con **un solo** `robot_state_publisher` (el del brazo móvil; el del equipo,
+con el brazo plegado, no se lanza). Ctrl+C cierra las dos partes. **Sin seta**, igual que abajo.
+Probado sin hardware (puertos falsos y `arduino_falso`), no con el robot.
 
 **Todo desde el PC, sin la Orin** (27-nov-2026, cuando los USB de la Orin dejaron de darle
 corriente al Arduino): enchufar el Arduino del brazo al PC y correr el mismo `./robot.sh brazo-pc`.
@@ -319,7 +355,7 @@ Desenchufar el USB y la fuente de 24 V. Después, siguiendo los [diagramas](#dia
 3. **Motores:** A+ A− a una bobina y B+ B− a la otra (los dos cables de una bobina tienen
    continuidad con el multímetro).
 4. **Fuente de 24 V:** a VCC y GND de cada driver (rojo a VCC).
-5. **Servo:** señal al pin 9; + y − a su fuente de 5-6 V; la − de esa fuente también a una GND del
+5. **Servo:** señal al pin 7; + y − a su fuente de 5-6 V; la − de esa fuente también a una GND del
    Arduino.
 6. **Revisar antes de encender:** ningún cable de 24 V cerca de un pin del Arduino, todas las GND
    unidas, cada motor en su driver.
@@ -611,7 +647,7 @@ es del contenedor y una compilación nativa ahí lo rompe.
 | **A** | siguiente articulación (J1 → … → J6 → J1) |
 | **Y** | con el brazo quieto: la pose actual pasa a ser el cero (`Z`) |
 | **B** | parada en seco |
-| **Joystick derecho ↑↓** | abre / cierra la garra (servo, pin 9). Por velocidad: más empujado = más rápido (hasta `servo_vel` 90°/s); al soltarlo se queda en ese ángulo. También pide RT y se bloquea con la seta |
+| **Joystick derecho ↑↓** | abre / cierra la garra (servo, pin 7). Por velocidad: más empujado = más rápido (hasta `servo_vel` 90°/s); al soltarlo se queda en ese ángulo. También pide RT y se bloquea con la seta |
 
 La garra es del equipo (segunda entrega, `brazo_milo_servo.zip`, 25-nov-2026). El servo arranca
 suelto y el primer movimiento parte de `servo_inicial` (90°); va entre `servo_min` y `servo_max`

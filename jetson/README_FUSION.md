@@ -36,21 +36,65 @@ equipo (16-nov) se mezclaron sobre nuestra versión (rev. 1 del 8-nov + lo del b
 y además tienen lo del 26-nov: firmware **v5** (servo de 270° por microsegundos, 0..297°) y sus
 topes en `brazo_driver.yaml`. El zip trae la versión del 25-nov (servo 0..180°).
 
+## Actualización del mismo día: versión viva de la Jetson
+
+El zip resultó más viejo que lo que corre en la Jetson, así que después se copió por SSH desde
+`milo@10.43.0.146:~/milo_ws` y reemplazó a lo del zip: `milo_mapeo` completo (`nav2_milo.yaml` y
+`bt_milo.xml` del 26-nov, launch, `limitar_teleop`), `hoverboard_calibracion.yaml` (18-nov),
+`robot.sh` (con `driver`, `detener`, `panel` y teleop con Xbox), `panel_robot.py`, `README.md` y los
+mapas (9; solo `.pgm`, `.yaml` y las vistas: los grafos `.posegraph`/`.data` no se copiaron).
+También se trajo el teleop de Xbox de `~/repos/Structure-Embedded-Systems_MILO/milo_arm_driver`
+(brazo + garra + ruedas), fusionado en `ros2_ws/src/drivers/brazo_driver`.
+
+Agregado aquí, que NO está en la Jetson (si el equipo manda otra versión, volver a ponerlo):
+
+- `milo_mapeo/launch/mapeo.launch.py` y `navegacion.launch.py`: `SETA_PC`, que con la variable
+  `MILO_SETA_LINEA=-1` desactiva la seta física (en un PC ese pin no existe y las ruedas quedarían
+  bloqueadas). Lo mismo en `jetson/robot.sh driver`.
+- Los mismos dos launches (29-nov-2026): `SIN_RSP`, que con `MILO_SIN_RSP=1` no lanza su
+  `robot_state_publisher` (el del brazo plegado), para correr junto con el brazo real en el mismo
+  contenedor (`./robot.sh todo`); y en `mapeo.launch.py` la webcam toma su valor por defecto de
+  `MILO_CAMARA` (`todo` la apaga si está la Gemini, que también es una webcam UVC).
+- `jetson/robot.sh`: las rutas (`WS`) y `build` con `--packages-up-to milo_mapeo`.
+- `brazo_driver`: puerto sin HUPCL, aviso de versión del firmware y `seta_linea:=` en el launch.
+
 ## Cómo se usa
 
 - **En la Jetson** (nativo): `cd jetson && bash instalar.sh`, luego `./robot.sh`,
   `./robot.sh navegar <mapa>`, etc. (instrucciones en `README.md` de esta carpeta; donde dice
   `ros2_ws/...` ahora es `../ros2_ws/...`). `./robot.sh build` compila solo `milo_mapeo` y lo que
   necesita (`--packages-up-to milo_mapeo`), no el brazo ni Gazebo.
-- **En el PC** (Docker): `./sim.sh build` o `./robot.sh build` compilan también estos paquetes
-  (13 en total). Los launch de `milo_mapeo` cargan dentro del contenedor. `hoverboard_bridge`
-  necesita `python3-serial`: está en el Dockerfile desde el 27-nov-2026 (capa final), así que hay
-  que reconstruir la imagen una vez con `./robot.sh imagen` para tenerlo.
+- **En el PC** (Docker), con el lidar y el hoverboard enchufados al PC: `./robot.sh equipo ...` corre
+  este mismo `robot.sh` dentro del contenedor (la carpeta se monta en `/jetson`), así que los
+  comandos son los de la Jetson con `equipo` delante:
+
+  | En la Jetson | En el PC |
+  |---|---|
+  | `./robot.sh` (mapear) | `./robot.sh equipo` o `./robot.sh mapear` |
+  | `./robot.sh teleop` | `./robot.sh equipo teleop` |
+  | `./robot.sh mapa casa` | `./robot.sh equipo mapa casa` |
+  | `./robot.sh navegar casa` | `./robot.sh navegar casa` |
+  | `./robot.sh ubicar` | `./robot.sh ubicar` |
+  | `./robot.sh detener` | `./robot.sh equipo detener` |
+
+  Ojo: `./robot.sh mapa` y `./robot.sh nav` **sin** `equipo` son los del stack propio del repo
+  (`andesrobot_slam`, `andesrobot_navigation`), con otros mapas. En el PC no hay seta de
+  emergencia, los puertos se detectan solos (`docker/detectar_puertos.py`) y no se usa el
+  `tf2_ros` parchado (la imagen trae tf2_ros 0.25.22 y el parche es de la 0.25.24).
+- **Control de Xbox en el PC**: `./robot.sh xbox` (brazo + garra + ruedas).
+- **Revisión**: `./robot.sh revisar` (`jetson/revisar.py`) escucha 8 s y dice si de verdad llegan
+  las ruedas, el lidar, el filtro y el mapa; `./robot.sh mapear` y `navegar` la corren solas a los
+  20 s. Íconos de escritorio para el PC: `docker/instalar_iconos.sh` (MILO mapear, panel y Xbox).
+- **El lidar NO puede ir en un hub USB sin fuente**: el 27-nov-2026, cada vez que arrancaba su
+  motor, el hub fallaba (kernel: `USB disconnect` o `urb stopped: -32` en los dos adaptadores), el
+  driver del lidar quedaba abierto pero mudo y RViz se veía vacío. Enchufarlo directo al PC.
+- `hoverboard_bridge` y `brazo_driver` necesitan `python3-serial`: está en la imagen desde el
+  27-nov-2026 (capa final del Dockerfile).
 
 ## Pendiente / sin probar
 
 - No se probó en Gazebo después de la fusión (el cambio del frame `laser` afecta al mapeo simulado).
 - No se probó en el robot real: el día de la fusión el USB de la Jetson no detectaba dispositivos.
-- La Jetson tiene en su `~/milo_ws` archivos **más nuevos** que el zip (`nav2_milo.yaml` y
-  `bt_milo.xml` del 26-nov 17:54, y más mapas). No se trajeron: revisar con el equipo cuál vale.
+- `./robot.sh equipo ...` y `./robot.sh xbox` en el PC: los launch cargan y el teleop funciona con
+  el Arduino simulado, pero no se manejó el robot real con ellos todavía.
 - Los grafos de slam_toolbox (`mapas/*.posegraph`, `*.data`) están en `.gitignore` por tamaño.

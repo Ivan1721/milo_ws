@@ -3,7 +3,7 @@ from pathlib import Path
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -25,6 +25,22 @@ def entorno_rviz():
     return {}
 
 
+# AGREGADO EN milo_ws (27-nov-2026), no está en la Jetson: en un PC no existe el pin de la seta
+# (gpiochip0 línea 144 de la Jetson) y hoverboard_bridge lo toma como "seta presionada" (falla
+# segura), así que las ruedas no se mueven. Con la variable MILO_SETA_LINEA=-1 se desactiva la seta
+# física; "../robot.sh equipo ..." del PC la pone sola. Sin la variable no cambia nada.
+SETA_PC = ([{'estop_gpio_line': int(os.environ['MILO_SETA_LINEA'])}]
+           if os.environ.get('MILO_SETA_LINEA') else [])
+
+
+# AGREGADO EN milo_ws (29-nov-2026), no está en la Jetson: "./robot.sh todo" del PC corre este
+# launch JUNTO con el brazo real (brazo_real.launch.py) en el mismo contenedor. El brazo ya lanza
+# su robot_state_publisher con el brazo MÓVIL (lock_arm:=false, lift fijo); si este lanzara el suyo
+# (brazo plegado, lock_arm:=true) habría dos publicando las mismas TF y el brazo saltaría entre
+# las dos poses. Con MILO_SIN_RSP=1 este no lo lanza. Sin la variable no cambia nada.
+SIN_RSP = os.environ.get('MILO_SIN_RSP') == '1'
+
+
 def generate_launch_description():
     pkg = FindPackageShare('milo_mapeo')
     pkg_desc = FindPackageShare('andesrobot_description')
@@ -38,6 +54,7 @@ def generate_launch_description():
     rsp = Node(
         package='robot_state_publisher', executable='robot_state_publisher', output='screen',
         parameters=[{'robot_description': robot_description}],
+        condition=UnlessCondition(str(SIN_RSP)),   # agregado en milo_ws: ver SIN_RSP arriba
     )
 
     base = Node(
@@ -46,12 +63,13 @@ def generate_launch_description():
             PathJoinSubstitution([pkg_base, 'config', 'hoverboard_bridge.yaml']),
             {'port': LaunchConfiguration('hoverboard_port'),
              'calibration_file': PathJoinSubstitution(
-                 [pkg_base, 'config', 'hoverboard_calibracion.yaml'])},
+                 [pkg_base, 'config', 'hoverboard_calibracion.yaml'])}, *SETA_PC,
         ],
     )
 
     lidar = Node(
         package='rplidar_ros', executable='rplidar_node', name='rplidar_node', output='screen',
+        respawn=True, respawn_delay=3.0,
         parameters=[{'channel_type': 'serial',
                      'serial_port': LaunchConfiguration('lidar_port'),
                      'serial_baudrate': 460800,
@@ -86,7 +104,7 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('rviz')),
     )
 
-    # Webcam USB (Logitech C270) -> /webcam/image_raw, se ve en el panel "Camara" de RViz.
+    # Webcam USB (la primera que haya; hoy Logitech C920e) -> /webcam/image_raw, se ve en el panel "Camara" de RViz.
     camara = Node(
         package='milo_mapeo', executable='camara', name='camara', output='screen',
         parameters=[{'device': LaunchConfiguration('camera_device')}],
@@ -95,12 +113,14 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('hoverboard_port',
-                              default_value='/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0'),
-        DeclareLaunchArgument('lidar_port', default_value='/dev/ttyUSB0'),
+                              default_value='/dev/milo_ruedas'),
+        DeclareLaunchArgument('lidar_port', default_value='/dev/milo_lidar'),
         DeclareLaunchArgument('rviz', default_value='false'),
-        DeclareLaunchArgument('camera', default_value='true'),
+        # MILO_CAMARA (agregado en milo_ws): "./robot.sh todo" la pone en false si la Gemini de la
+        # pinza está enchufada, porque también es una webcam UVC y 'auto' podría tomarla.
+        DeclareLaunchArgument('camera', default_value=os.environ.get('MILO_CAMARA', 'true')),
         DeclareLaunchArgument('camera_device',
-                              default_value='/dev/v4l/by-id/usb-046d_C270_HD_WEBCAM_200901010001-video-index0'),
+                              default_value='auto'),
         rsp,
         base,
         lidar,

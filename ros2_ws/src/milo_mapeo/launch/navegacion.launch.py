@@ -4,7 +4,7 @@ Lo lanza `./robot.sh navegar <mapa>`. Reemplaza al mapeo (no corre slam_toolbox:
   base + lidar + filtro + URDF  (igual que mapeo.launch.py)
   map_server (<mapa>.yaml) + AMCL ............................... localización: TF map -> odom
   mapa_vidrio_server (<mapa>_keepout.yaml) + costmap_filter_info .. zonas prohibidas por vidrio
-  planner + controller (DWB 0.2 m/s) + behavior (wait) + bt_navigator (bt_milo.xml)
+  planner + controller (RPP 0.6 m/s; DWB 0.2 m/s para esquivar) + behavior (wait) + bt_navigator (bt_milo.xml)
   velocity_smoother -> collision_monitor -> twist_mux (teleop gana) -> /cmd_vel -> ruedas
 Ver config/nav2_milo.yaml para el porqué de cada valor.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -35,6 +35,22 @@ def entorno_rviz():
     return {}
 
 
+# AGREGADO EN milo_ws (27-nov-2026), no está en la Jetson: en un PC no existe el pin de la seta
+# (gpiochip0 línea 144 de la Jetson) y hoverboard_bridge lo toma como "seta presionada" (falla
+# segura), así que las ruedas no se mueven. Con la variable MILO_SETA_LINEA=-1 se desactiva la seta
+# física; "../robot.sh equipo ..." del PC la pone sola. Sin la variable no cambia nada.
+SETA_PC = ([{'estop_gpio_line': int(os.environ['MILO_SETA_LINEA'])}]
+           if os.environ.get('MILO_SETA_LINEA') else [])
+
+
+# AGREGADO EN milo_ws (29-nov-2026), no está en la Jetson: "./robot.sh todo" del PC corre este
+# launch JUNTO con el brazo real (brazo_real.launch.py) en el mismo contenedor. El brazo ya lanza
+# su robot_state_publisher con el brazo MÓVIL (lock_arm:=false, lift fijo); si este lanzara el suyo
+# (brazo plegado, lock_arm:=true) habría dos publicando las mismas TF y el brazo saltaría entre
+# las dos poses. Con MILO_SIN_RSP=1 este no lo lanza. Sin la variable no cambia nada.
+SIN_RSP = os.environ.get('MILO_SIN_RSP') == '1'
+
+
 def generate_launch_description():
     pkg = FindPackageShare('milo_mapeo')
     pkg_desc = FindPackageShare('andesrobot_description')
@@ -52,14 +68,16 @@ def generate_launch_description():
     # --- Hardware (igual que mapeo.launch.py) ---
     hardware = [
         Node(package='robot_state_publisher', executable='robot_state_publisher', output='screen',
-             parameters=[{'robot_description': robot_description}]),
+             parameters=[{'robot_description': robot_description}],
+             condition=UnlessCondition(str(SIN_RSP))),   # agregado en milo_ws: ver SIN_RSP
         Node(package='hoverboard_bridge', executable='bridge', name='base_driver_node',
              output='screen',
              parameters=[PathJoinSubstitution([pkg_base, 'config', 'hoverboard_bridge.yaml']),
                          {'port': lc('hoverboard_port'),
                           'calibration_file': PathJoinSubstitution(
-                              [pkg_base, 'config', 'hoverboard_calibracion.yaml'])}]),
+                              [pkg_base, 'config', 'hoverboard_calibracion.yaml'])}, *SETA_PC]),
         Node(package='rplidar_ros', executable='rplidar_node', name='rplidar_node', output='screen',
+             respawn=True, respawn_delay=3.0,
              parameters=[{'channel_type': 'serial', 'serial_port': lc('lidar_port'),
                           'serial_baudrate': 460800, 'frame_id': 'laser', 'inverted': False,
                           'angle_compensate': True, 'scan_mode': 'Standard'}]),
@@ -132,14 +150,14 @@ def generate_launch_description():
         DeclareLaunchArgument('y', default_value='0.0'),
         DeclareLaunchArgument('yaw', default_value='0.0'),
         DeclareLaunchArgument('hoverboard_port',
-                              default_value='/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0'),
-        DeclareLaunchArgument('lidar_port', default_value='/dev/ttyUSB0'),
+                              default_value='/dev/milo_ruedas'),
+        DeclareLaunchArgument('lidar_port', default_value='/dev/milo_lidar'),
         DeclareLaunchArgument('rviz', default_value='false'),
         # Cámara apagada por defecto en navegación: su hub USB se cayó (17-11-2026) y arrastró al
         # adaptador del hoverboard; y el panel de imagen congelaba RViz.
         DeclareLaunchArgument('camera', default_value='false'),
         DeclareLaunchArgument(
             'camera_device',
-            default_value='/dev/v4l/by-id/usb-046d_C270_HD_WEBCAM_200901010001-video-index0'),
+            default_value='auto'),
     ]
     return LaunchDescription(args + hardware + localizacion + navegacion + pantalla)

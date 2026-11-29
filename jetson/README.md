@@ -88,7 +88,7 @@ caigan sobre las paredes negras **antes** de dar metas. Metas: **"2D Goal Pose"*
 de que se mueva aparece la ruta celeste: si no te convence, seta.
 
 ```
-controller (DWB) ─► velocity_smoother ─► collision_monitor ─► twist_mux ─► /cmd_vel ─► driver
+controller (RPP → DWB) ─► velocity_smoother ─► collision_monitor ─► twist_mux ─► /cmd_vel ─► driver
                                                 teleop (/cmd_vel_teleop) ──┘ (prioridad)
 ```
 
@@ -109,8 +109,8 @@ del 17-11-2026: varias metas de 5-20 m seguidas en el edificio, todas logradas.
 
 ## Cámara
 
-La webcam (Logitech C270) se publica en `/webcam/image_raw` y se ve en el panel "Camara" de RViz
-al mapear (`./robot.sh`). Se abre por `/dev/v4l/by-id/...` y se reconecta sola si se desconecta.
+La webcam (hoy Logitech C920e; sirve cualquier webcam USB) se publica en `/webcam/image_raw` y se ve en el panel "Camara" de RViz
+al mapear (`./robot.sh`). Se busca sola en `/dev/v4l/by-id/` (`camera_device:=auto`; se puede fijar una ruta) y se reconecta sola si se desconecta.
 Sin cámara: `ros2 launch milo_mapeo mapeo.launch.py camera:=false ...`. En navegación viene
 apagada por defecto. **Conectarla directo a la Jetson, no por un hub USB sin fuente**: el
 17-11-2026 un hub se cayó por falta de corriente y arrastró al adaptador del hoverboard.

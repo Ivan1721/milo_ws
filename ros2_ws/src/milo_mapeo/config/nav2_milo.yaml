@@ -130,7 +130,10 @@ controller_server:
     odom_topic: /base/odom
     progress_checker_plugin: progress_checker
     goal_checker_plugins: [general_goal_checker]
-    controller_plugins: [FollowPath]
+    # Dos controladores (solo uno activo a la vez; bt_milo.xml elige):
+    #   FollowPath = RPP 0.6 m/s, sigue la ruta y frena ante obstáculos.
+    #   Esquivar   = DWB 0.2 m/s (del zip milo_ws_nav, 26-11-2026), rodea obstáculos; entra si RPP falla.
+    controller_plugins: [FollowPath, Esquivar]
     progress_checker:
       plugin: nav2_controller::SimpleProgressChecker
       required_movement_radius: 0.3
@@ -140,10 +143,38 @@ controller_server:
       stateful: true
       xy_goal_tolerance: 0.25
       yaw_goal_tolerance: 0.30
+    # Regulated Pure Pursuit: sigue el camino del planificador; frena cerca de obstáculos y en curvas.
     FollowPath:
+      plugin: nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController
+      desired_linear_vel: 0.6              # 18-11-2026: 0.6 con lookahead escalado (a 0.6 sin él derrapaba)
+      lookahead_dist: 0.6
+      min_lookahead_dist: 0.4
+      max_lookahead_dist: 1.3
+      lookahead_time: 2.0                  # lookahead = v * t, acotado a [min, max]: 0.2 m/s -> 0.4, 0.6 m/s -> 1.2
+      use_velocity_scaled_lookahead_dist: true
+      transform_tolerance: 0.3
+      min_approach_linear_velocity: 0.05
+      approach_velocity_scaling_dist: 1.2   # 18-11-2026: era 0.6; frena antes y llega lento al objetivo (no derrapa)
+      use_collision_detection: true
+      max_allowed_time_to_collision_up_to_carrot: 1.5
+      use_regulated_linear_velocity_scaling: true
+      use_cost_regulated_linear_velocity_scaling: true
+      regulated_linear_scaling_min_radius: 0.9
+      regulated_linear_scaling_min_speed: 0.08
+      cost_scaling_dist: 0.6
+      cost_scaling_gain: 1.0
+      inflation_cost_scaling_factor: 4.0
+      use_rotate_to_heading: true          # gira en el lugar antes de salir (sin barridas)
+      rotate_to_heading_angular_vel: 0.4
+      rotate_to_heading_min_angle: 0.785
+      max_angular_accel: 1.0
+      allow_reversing: false               # nunca hacia atrás: punto ciego del lidar
+      max_robot_pose_search_dist: 10.0
+    # DWB: muestrea trayectorias y elige la que esquiva obstáculos. Lento a propósito (0.2 m/s).
+    Esquivar:
       plugin: dwb_core::DWBLocalPlanner
       debug_trajectory_details: false
-      min_vel_x: 0.0
+      min_vel_x: 0.0                       # nunca hacia atrás: punto ciego del lidar
       min_vel_y: 0.0
       max_vel_x: 0.2
       max_vel_y: 0.0
@@ -154,7 +185,7 @@ controller_server:
       acc_lim_x: 0.25
       acc_lim_y: 0.0
       acc_lim_theta: 0.5
-      decel_lim_x: -1.0
+      decel_lim_x: -0.4                    # = velocity_smoother (18-11-2026: más brusco patinaba)
       decel_lim_y: 0.0
       decel_lim_theta: -1.2
       vx_samples: 10
@@ -326,10 +357,10 @@ velocity_smoother:
     smoothing_frequency: 20.0
     scale_velocities: false
     feedback: OPEN_LOOP
-    max_velocity: [0.2, 0.0, 0.4]
+    max_velocity: [0.6, 0.0, 0.4]
     min_velocity: [0.0, 0.0, -0.4]         # min x = 0: sin marcha atrás
     max_accel: [0.25, 0.0, 0.5]            # = rampas del driver
-    max_decel: [-1.0, 0.0, -1.2]
+    max_decel: [-0.4, 0.0, -1.2]          # 18-11-2026: era -1.0, a 0.6 m/s las ruedas se bloqueaban y patinaba. El freno de emergencia (collision_monitor/seta) va después y sigue a 1.0 en el driver
     odom_topic: /base/odom
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]

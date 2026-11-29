@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Limita el teclado (teleop): giro = máximo de Nav2, lineal = parámetro max_lineal (robot.sh: 0.3).
+
+teleop_twist_keyboard deja subir la velocidad sin tope (teclas q/w/e). Este nodo se pone en medio:
+  teleop -> /cmd_vel_teleop_crudo -> [limitar_teleop] -> salida (/cmd_vel o /cmd_vel_teleop)
+Los topes se leen de velocity_smoother.max_velocity en config/nav2_milo.yaml (lineal x, giro z),
+así que si se cambia la velocidad de Nav2 el teclado la sigue. Marcha atrás: mismo tope que adelante.
+
+  ros2 run milo_mapeo limitar_teleop --ros-args -p salida:=/cmd_vel
+"""
+import os
+
+import rclpy
+import yaml
+from ament_index_python.packages import get_package_share_directory
+from geometry_msgs.msg import Twist
+from rclpy.node import Node
+
+
+def topes_nav2():
+    ruta = os.path.join(get_package_share_directory('milo_mapeo'), 'config', 'nav2_milo.yaml')
+    try:
+        with open(ruta) as f:
+            v = yaml.safe_load(f)['velocity_smoother']['ros__parameters']['max_velocity']
+        return abs(float(v[0])), abs(float(v[2])), ruta
+    except Exception:
+        return 0.2, 0.4, None  # mismos valores que nav2_milo.yaml al escribir esto
+
+
+def recortar(x, tope):
+    return max(-tope, min(tope, x))
+
+
+class Limitador(Node):
+    def __init__(self):
+        super().__init__('limitar_teleop')
+        lin, ang, ruta = topes_nav2()
+        self.max_lineal = self.declare_parameter('max_lineal', lin).value
+        self.max_giro = self.declare_parameter('max_giro', ang).value
+        entrada = self.declare_parameter('entrada', '/cmd_vel_teleop_crudo').value
+        salida = self.declare_parameter('salida', '/cmd_vel').value
+        self.pub = self.create_publisher(Twist, salida, 10)
+        self.create_subscription(Twist, entrada, self.on_cmd, 10)
+        self.get_logger().info(
+            f'Teleop limitado a {self.max_lineal} m/s y {self.max_giro} rad/s '
+            f'({"de " + ruta if ruta else "valores por defecto"}): {entrada} -> {salida}')
+
+    def on_cmd(self, m):
+        m.linear.x = recortar(m.linear.x, self.max_lineal)
+        m.linear.y = 0.0
+        m.linear.z = 0.0
+        m.angular.x = 0.0
+        m.angular.y = 0.0
+        m.angular.z = recortar(m.angular.z, self.max_giro)
+        self.pub.publish(m)
+
+
+def main():
+    rclpy.init()
+    nodo = Limitador()
+    try:
+        rclpy.spin(nodo)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        nodo.pub.publish(Twist())  # al cerrar, dejar el robot quieto
+        nodo.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()
