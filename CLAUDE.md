@@ -483,6 +483,14 @@ with `rpy="0 0 π"` at base-level joints/visuals; a new child of `base_link` lik
   what is plugged (wheels, lidar, arm Arduino without opening it, Gemini, webcam, Xbox pad) and
   saves HOVER/LIDAR/ARDUINO by-path to gitignored `docker/puertos.env`, which robot.sh loads at
   start (only vars not given by hand and whose path exists). Tested with nothing plugged.
+- `./robot.sh probar [etapas]` (2026-12-01; `pruebas/probar_milo.sh` + `pruebas/contar_topicos.py`,
+  piped into the container by stdin): stages sin-robot (pytest, docs, arm driver + arduino_falso +
+  base e-stop, prueba_orquestador.sh), sensores, arduino (probar_arduino.py, no motion), ruedas-lidar
+  (team mapping + jetson/revisar.py), camara (Hz + optional Red Bull check), xbox (button A from
+  /dev/input/js*), brazo (MOVES each joint 3 deg and back only after typing s). Default = the four
+  non-moving hardware stages; `completa` = all. Report in gitignored ros2_ws/resultados/pruebas/.
+  SIN_PREGUNTAS=1 skips human steps. Tested 2026-12-01 with no robot: sin-robot all OK, hardware
+  stages fail cleanly with their cause; never run against real hardware yet.
 - Since 2026-11-29 integration lives on branch `integracion` (not `brazo`), and three weights ARE
   versioned (user's decision, to let the other teams clone and run): `modelos/objetos/best.pt`
   (+onnx, model_info.json with local paths trimmed), `modelos/bolsa/best.pt`,

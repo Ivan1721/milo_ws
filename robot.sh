@@ -18,13 +18,14 @@
 #   ./robot.sh xbox [solo_brazo]   control de Xbox: brazo + garra + ruedas (el teleop del equipo), todo en este PC
 #   ./robot.sh equipo [...]  mapeo y navegación DEL EQUIPO (lo de la Jetson): equipo | equipo mapa <n> | equipo navegar <mapa> | equipo ayuda
 #   ./robot.sh todo [navegar [mapa]]   TODO MILO en este PC: ruedas + lidar + mapeo (o navegación) del equipo + brazo + cámara
+#   ./robot.sh probar [etapas]   prueba automática con informe: sensores, Arduino, ruedas y lidar, cámara (sin-robot, xbox, brazo, completa)
 #   ./robot.sh revisar       (otra terminal) dice si de verdad llegan ruedas, lidar y mapa del mapeo/navegación del equipo
 #   ./robot.sh imagen        reconstruir la imagen de Docker (después de cambiar algo en docker/)
 #
 # Puertos (por defecto /dev/rplidar y /dev/hoverboard, ver docker/udev/README.md). Sin udev:
 #   LIDAR=/dev/ttyUSB0 HOVER=/dev/ttyUSB1 ./robot.sh
 set -e
-# (Las líneas 2-25 de arriba son la ayuda que imprime "sed -n '2,25p'" si escribes una opción
+# (Las líneas 2-26 de arriba son la ayuda que imprime "sed -n '2,26p'" si escribes una opción
 #  que no existe. Los comentarios explicativos van desde aquí.)
 #
 # "set -e": si un comando falla, el script se detiene.
@@ -218,6 +219,14 @@ case "$1" in
     shift
     exec $DC exec -e HOVER="$HOVER" -e SETA="${SETA:--1}" ros bash -ic \
       "/ros2_ws/src/drivers/brazo_driver/scripts/milo_teleop.sh $*" ;;
+  probar)
+    # Prueba automática (pruebas/probar_milo.sh): corre las pruebas de docs/prueba_robot_real.md
+    # que se pueden hacer solas y pregunta en la terminal las que necesitan a una persona.
+    # Informe en ros2_ws/resultados/pruebas/. Sin etapas: sensores arduino ruedas-lidar camara
+    # (nada se mueve). Ver la cabecera del script para las demás.
+    milo_up
+    shift
+    exec bash pruebas/probar_milo.sh "$@" ;;
   revisar)
     # ¿Está andando DE VERDAD el mapeo o la navegación del equipo? Escucha 8 s y dice qué llega:
     # ruedas (/base/odom), lidar (/scan), filtro y mapa (jetson/revisar.py). Que los procesos
@@ -346,7 +355,7 @@ case "$1" in
           lift:=${LIFT:--0.047} rviz:=$RVIZ sliders:=true rutina:=true camara_usb:=$camara_usb" ;;
   "") ;;
   # Opción desconocida: mostrar ayuda.
-  *) sed -n '2,25p' "$0"; exit 1 ;;
+  *) sed -n '2,26p' "$0"; exit 1 ;;
 esac
 
 # Antes de arrancar, revisar que el lidar y el hoverboard estén conectados.

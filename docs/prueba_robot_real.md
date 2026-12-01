@@ -20,6 +20,7 @@ voz (HRI) corre en su propio contenedor (`hri`) y se suma al final.
 
 ## Contenido
 
+0. [La forma rápida: la prueba automática](#0-la-forma-rápida-la-prueba-automática)
 1. [Seguridad, antes de todo](#1-seguridad-antes-de-todo)
 2. [Preparar el computador (una vez)](#2-preparar-el-computador-una-vez)
 3. [Enchufar y ver qué hay: `./robot.sh sensores`](#3-enchufar-y-ver-qué-hay-robotsh-sensores)
@@ -35,6 +36,38 @@ voz (HRI) corre en su propio contenedor (`hri`) y se suma al final.
 13. [Si algo falla](#13-si-algo-falla)
 14. [Hoja para anotar](#14-hoja-para-anotar)
 15. [Glosario](#15-glosario)
+
+## 0. La forma rápida: la prueba automática
+
+Casi todo lo que sigue se puede comprobar con **un comando**, que hace cada prueba que no necesita
+a una persona, pregunta en la terminal las que sí la necesitan y deja un informe escrito:
+
+```bash
+./robot.sh probar
+```
+
+Sin nada más, revisa lo que se puede revisar **sin mover nada**: los aparatos enchufados (paso 3),
+que el Arduino del brazo conteste, que ruedas y lidar den datos (paso 5; el motor del lidar gira,
+las ruedas no) y la cámara con la detección (paso 6). Otras formas:
+
+| Comando | Qué prueba | ¿Se mueve algo? | Tarda |
+|---|---|---|---|
+| `./robot.sh probar` | sensores, Arduino, ruedas y lidar, cámara | no (solo el motor del lidar) | ~1 min |
+| `./robot.sh probar sin-robot` | lo que no necesita hardware: pruebas del código, documentos, el brazo con un Arduino falso (y que la parada de la base lo detenga) y el reto entero con el orquestador de HRI | no | ~4 min |
+| `./robot.sh probar xbox` | que lleguen los botones del control (pide apretar A) | no | 10 s |
+| `./robot.sh probar brazo` | **mueve el brazo**: cada articulación 3° y de vuelta, y la garra; pregunta después de cada una si se movió | **sí**, solo si escribes `s` | ~2 min |
+| `./robot.sh probar completa` | todas, en orden | sí (la etapa brazo) | ~8 min |
+| `./robot.sh probar camara xbox` | las etapas que se nombren | según cuáles | |
+
+Cada línea del resultado dice `OK`, `FALLA` (con la causa más probable) o `SALTADA` (faltaba
+algo o una persona). El informe queda en `ros2_ws/resultados/pruebas/<fecha>.txt` (sirve para
+llenar la [hoja del paso 14](#14-hoja-para-anotar)). Con `SIN_PREGUNTAS=1 ./robot.sh probar ...`
+no pregunta nada y salta lo que necesita a alguien. Antes de correrlo, cerrar lo que esté
+abierto (`./robot.sh brazo-pc`, `todo`, `xbox`...): usan los mismos puertos.
+
+Lo que **no** hace sola y sigue siendo a mano: calibrar el brazo (paso 7), comparar el brazo con
+RViz y medir la escala (paso 8), grabar las rutinas, manejar a Milo, y el reto con los otros
+grupos (pasos 9 y 10).
 
 ## 1. Seguridad, antes de todo
 
@@ -107,6 +140,8 @@ programa escucha cada puerto: la placa de las ruedas habla sola y el lidar conte
 pregunta quién es. Al Arduino del brazo lo reconoce por su chip **sin abrir el puerto** (abrirlo
 lo reiniciaría y perdería la cuenta de pasos).
 
+**Automático:** `./robot.sh probar sensores` hace lo mismo y lo anota.
+
 **Tiene que pasar:** `OK` en las cuatro primeras filas. Los puertos se guardan por **enchufe
 físico**: si después cambias un cable de enchufe, correr `./robot.sh sensores` otra vez.
 
@@ -137,6 +172,9 @@ RT y LB son «hombre muerto»: al soltarlos, eso se detiene. El detalle de la ve
 está en [`firmware/README.md`](../firmware/README.md#control-de-xbox-el-driver-del-equipo).
 Para probar solo el brazo: `./robot.sh xbox solo_brazo`.
 
+**Automático (solo los botones):** `./robot.sh probar xbox` pide apretar A y comprueba que llegue.
+Que las ruedas y el brazo respondan se mira a mano, como sigue.
+
 **Tiene que pasar:** con LB + joystick las ruedas giran en el aire y paran al soltar LB; con RT +
 joystick se mueve **una** articulación, despacio, y para al soltar RT.
 
@@ -161,10 +199,35 @@ Para repetir la revisión cuando quieras, en otra terminal:
 ./robot.sh revisar
 ```
 
+**Automático:** `./robot.sh probar ruedas-lidar` levanta lo mismo sin RViz, espera 20 s, hace la
+revisión y lo cierra. Las ruedas no reciben ninguna orden.
+
 **Tiene que pasar:** cuatro líneas `OK`: ruedas (`/base/odom`), lidar (`/scan`), filtro
 (`/scan_filtered`) y mapa (`map → odom`). En RViz se ven los puntos del lidar dibujando las
 paredes. Para manejar: `./robot.sh equipo teleop` (Xbox: LB + joystick; o teclado). Para guardar
 el mapa, antes de cerrar: `./robot.sh equipo mapa <nombre>` (queda en `jetson/mapas/`).
+
+Después, a mano, con Milo en el suelo y 2 m libres por delante (en otra terminal,
+`./robot.sh shell`):
+
+1. **Distancia de las ruedas.** Marcar en el suelo dónde está la rueda, mirar dónde cree Milo que
+   está:
+
+   ```bash
+   ros2 topic echo --once /base/odom --field pose.pose.position
+   ```
+
+   Avanzar ~1 m con el control (LB + joystick) o el teclado y repetir el comando. **Tiene que
+   pasar:** la diferencia en `x` es la que se mide con una huincha, con menos de 5 cm de error.
+   Si da el doble o la mitad, el radio de rueda o la calibración del hoverboard están mal
+   (`externos/milo_base_driver/config/hoverboard_calibracion.yaml`, del equipo de navegación).
+2. **Giro.** Girar una vuelta entera sobre sí mismo despacio: en RViz el robot tiene que dar una
+   vuelta, no más ni menos, y las paredes del lidar quedar quietas en el mapa (si «se arrastran»
+   al girar, la odometría del giro está mal).
+3. **Lidar.** Poner una caja a 1 m delante de Milo: en RViz los puntos de la caja aparecen a 1 m
+   **delante** (el lidar va montado mirando hacia atrás y el URDF ya lo considera; si la caja sale
+   atrás, la orientación del `laser` está mal).
+4. **Guardar un mapa** de la sala para el paso 9: `./robot.sh equipo mapa <nombre>`.
 
 **Si no:** `./robot.sh revisar` dice qué falta y por qué. Más detalle en
 [`jetson/README.md`](../jetson/README.md#problemas-conocidos).
@@ -180,6 +243,10 @@ Cerrar lo anterior (Ctrl+C). La cámara se puede probar sola, sin ruedas ni braz
 Abre una ventana con la imagen y los objetos que reconoce el modelo del equipo (9 clases:
 `bottle`, `bowl`, `redbull`, `card`, `bag`, `pringles`, `rubik`, `fork`, `spoon`), cada uno con su
 distancia.
+
+**Automático:** `./robot.sh probar camara` la abre, mide cuántas imágenes llegan (color y
+profundidad, ~30 por segundo) y cuántas detecciones (~10 por segundo), y si hay alguien pide poner
+el Red Bull delante y comprueba que aparezca `redbull`.
 
 **Tiene que pasar:** imagen fluida; al poner una lata de Red Bull a 30-60 cm, un recuadro
 `redbull` con más de 0,8 y la distancia en metros.
@@ -221,17 +288,36 @@ golpe). Más detalle: [`firmware/README.md`, paso 9](../firmware/README.md#9-dej
 
 ## 8. Brazo: mover y grabar las rutinas
 
-Con `./robot.sh brazo-pc` abierto y calibrado:
+**Primero, automático** (con el brazo calibrado o no; no cambia el cero):
 
-1. **Una articulación a la vez con los sliders:** mover J1 unos 5° y soltar. El brazo real y el
-   de RViz tienen que girar para el mismo lado y lo mismo. Repetir con J2 … J6 y la garra.
-2. **Con MoveIt:** arrastrar la bola de la pinza en RViz unos centímetros; el brazo planifica y
+```bash
+./robot.sh probar brazo
+```
+
+Pide confirmar que hay alguien en el corte de energía y mueve cada articulación **3° y de vuelta**,
+una por vez, y la garra un poco; después de cada una pregunta si se movió. Sirve para saber que
+cada motor, driver y cable funciona antes de usar ROS. **Tiene que pasar:** las seis y la garra
+`OK`. Una que no se mueve: revisar su driver TB6600 (luz encendida, cables PUL/DIR,
+[`firmware/README.md`, paso 7](../firmware/README.md#7-probar-cada-articulación-una-por-vez)).
+
+Después, con `./robot.sh brazo-pc` abierto y calibrado (paso 7):
+
+1. **Sentido, una articulación a la vez con los sliders:** mover J1 unos 5° y soltar. El brazo real
+   y el de RViz tienen que girar **para el mismo lado**. Repetir con J2 … J6 y la garra. Si una
+   gira al revés: `invertir: true` (o `false`) en esa articulación de
+   `ros2_ws/src/andesrobot_arm/config/brazo_real.yaml`, cerrar y volver a abrir.
+2. **Escala, con un transportador** (pendiente desde el 26-nov): mover J1 **30°** con el slider y
+   medir cuánto giró de verdad. **Tiene que pasar:** 30° ± 2°. Si giró 15° o 60°, los micropasos
+   del TB6600 no son los del yaml (`micropasos`, hoy 8 = interruptores en 1/8): corregir el
+   interruptor o el yaml. Repetir con J2 y J3 (las otras usan el mismo cálculo; basta una
+   medida cada una si hay tiempo). Anotar en la hoja.
+3. **Con MoveIt:** arrastrar la bola de la pinza en RViz unos centímetros; el brazo planifica y
    va (MoveIt sí evita chocar con el propio robot).
-3. **Grabar una rutina** (ventana «Grabar y reproducir»): llevar el brazo a cada pose del agarre
+4. **Grabar una rutina** (ventana «Grabar y reproducir»): llevar el brazo a cada pose del agarre
    y apretar **Guardar punto** en cada una (arriba del objeto con la garra abierta → bajar →
    cerrar la garra → subir). **REPRODUCIR** lo repite solo. **Guardar archivo** con el nombre del
    objeto.
-4. **Guardar pose retraída:** llevar el brazo a una pose recogida (para andar) y apretar ese
+5. **Guardar pose retraída:** llevar el brazo a una pose recogida (para andar) y apretar ese
    botón, una sola vez.
 
 Para el reto con HRI hacen falta estos archivos en `ros2_ws/rutinas/` (los nombres son los que
@@ -280,6 +366,19 @@ cámara con detección si está enchufada). Con un mapa ya guardado, para navega
 en RViz el brazo se ve en su pose real mientras Milo se mueve; un pedido de `/garra/agarrar`
 (paso 8) funciona igual. Si la parada de la base se activa (`/base/emergency_stop` en `true`), el
 brazo también para y rechaza movimientos hasta que se libere (`./robot.sh equipo liberar`).
+
+**Probar la parada** (con alguien en el corte de energía igual): mientras el brazo se mueve (por
+ejemplo, reproduciendo una rutina), pedir la parada por software, como la pide el panel del
+equipo (en otra terminal, `./robot.sh shell`):
+
+```bash
+ros2 topic pub --once /base/emergency_stop/pantalla std_msgs/msg/Bool "{data: true}" --qos-durability transient_local
+```
+
+**Tiene que pasar:** las ruedas frenan, el brazo se detiene en el acto y la ventana de los
+sliders/rutinas dice que el controlador rechazó la meta. Liberar con `./robot.sh equipo liberar`
+y comprobar que el brazo vuelve a aceptar movimientos. (La seta física no existe en el PC: esto
+es solo la parada por software.)
 
 Ctrl+C cierra las dos partes (MoveIt tarda unos 15 s en cerrar).
 **(Sin probar en el robot:** probado con puertos falsos y el Arduino falso.)
@@ -349,22 +448,33 @@ ellos: [`prueba_audio_borrador.md`](prueba_audio_borrador.md).
 
 ## 14. Hoja para anotar
 
-| Paso | Fecha | ¿Pasó? | Notas |
-|---|---|---|---|
-| 3. `sensores`: 4 OK | | | |
-| 4. Xbox: ruedas en el aire | | | |
-| 4. Xbox: brazo, una articulación | | | |
-| 5. `revisar`: 4 OK | | | |
-| 6. Cámara: Red Bull > 0,8 | | | |
-| 7. Calibrado: RViz = real | | | |
-| 8. Sliders J1…J6 y garra | | | |
-| 8. MoveIt con el marcador | | | |
-| 8. Rutina grabada y reproducida | | | |
-| 8. Pedido `/garra/agarrar` → `true` | | | |
-| 9. `todo`: revisar 4 OK + brazo | | | |
-| 9. Parada de la base detiene el brazo | | | |
-| 10. Reto con HRI hasta `reto terminado` | | | |
-| 11. Micrófono y parlantes (borrador) | | | |
+Las filas con **auto** las llena `./robot.sh probar` (copiar del informe); las demás, a mano.
+
+| Paso | Cómo | Fecha | ¿Pasó? | Notas |
+|---|---|---|---|---|
+| 0. `probar sin-robot`: sin fallas | auto | | | |
+| 3. `sensores`: 4 OK | auto | | | |
+| 3. Arduino contesta (v5) | auto | | | |
+| 4. Xbox: llega el botón A | auto | | | |
+| 4. Xbox: ruedas en el aire | a mano | | | |
+| 4. Xbox: brazo, una articulación | a mano | | | |
+| 5. `revisar`: 4 OK | auto | | | |
+| 5. Avanzar 1 m: odometría vs huincha | a mano | | | error: cm |
+| 5. Una vuelta: el mapa no se arrastra | a mano | | | |
+| 5. Caja a 1 m aparece delante | a mano | | | |
+| 6. Cámara: color/profundidad ~30 Hz, detección ~10 Hz | auto | | | |
+| 6. Cámara: Red Bull > 0,8 | auto | | | |
+| 7. Calibrado: RViz = real | a mano | | | |
+| 8. Cada articulación se mueve 3° y vuelve, y la garra | auto | | | |
+| 8. Sliders J1…J6 y garra: mismo sentido que RViz | a mano | | | cuáles invertidas: |
+| 8. Escala: J1/J2/J3 a 30° medidos con transportador | a mano | | | J1: ° J2: ° J3: ° |
+| 8. MoveIt con el marcador | a mano | | | |
+| 8. Rutina grabada y reproducida | a mano | | | |
+| 8. Pedido `/garra/agarrar` → `true` | a mano | | | |
+| 9. `todo`: revisar 4 OK + brazo | a mano | | | |
+| 9. Parada de la base detiene ruedas y brazo | a mano | | | |
+| 10. Reto con HRI hasta `reto terminado` | a mano | | | |
+| 11. Micrófono y parlantes (borrador) | a mano | | | |
 
 ## 15. Glosario
 

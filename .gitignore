@@ -74,3 +74,5 @@ jetson/mapas/*.data
 docker/puertos.env
 # Registros de las corridas del stack del equipo (traen el nombre del computador).
 jetson/logs/
+# Informes de ./robot.sh probar (uno por corrida).
+ros2_ws/resultados/pruebas/
