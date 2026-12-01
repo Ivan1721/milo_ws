@@ -318,7 +318,10 @@ with `rpy="0 0 π"` at base-level joints/visuals; a new child of `base_link` lik
   2026-11-07 (center within 1 cm, fingers stop at 27.1 mm, held ≤ 8° tilt); the cup is found and
   rejected (81 mm). Of the objects that fit, the model only recognizes the fork in sim (P14).
 - `bolsa_node` (P17; draft 2026-11-13, rewritten and passing 2026-11-24): grasps a bag by its
-  handle from the floor. Uses the vision team's YOLO11n-pose model (`ros2_ws/modelos/bolsa/best.pt`,
+  handle from the floor. Uses the vision team's YOLO11n-pose model (`ros2_ws/modelos/bolsa/best.pt`;
+  since 2026-12-01 their v2 `modelo_asa_v2.zip`: same class/keypoints, more varied synthetic data,
+  on v1's 60 Gazebo val images box 0.982 / pose 0.993 vs v1 0.991 / 0.986, paper bag in Gazebo 4/4
+  like v1; v1 kept locally in `bolsa/anterior_2026-11-24/`. Below: v1's history,
   gitignored, from WhatsApp 2026-11-24; class `bag_handle`, 3 keypoints: left base, apex, right
   base; 400 Gazebo images of their 3 bags, 340/60 split, val mAP50 box 0.991 / pose 0.986; their
   zip's `data.yaml` wrongly says train = val, fixed copy in gitignored `ros2_ws/datasets/asas_sim/`).

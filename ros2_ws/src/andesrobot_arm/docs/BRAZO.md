@@ -640,7 +640,17 @@ P17 en `docs/PENDIENTES.md`; guía en `docs/robocup/README.md` §8.1. Desde el 2
 asa da una caja y 3 puntos, **base izquierda, punta y base derecha**. Lo entrenaron con 400
 imágenes de Gazebo de tres bolsas hechas por ellos (tela cruda, tela negra y papel; 340 para
 entrenar y 60 para validar). Con esas 60: mAP50 de las cajas 0.991 y de los puntos 0.986, ~8 ms
-por imagen en la GPU del PC. Va en `ros2_ws/modelos/bolsa/best.pt` (gitignored; se copia a mano).
+por imagen en la GPU del PC. Va en `ros2_ws/modelos/bolsa/best.pt` (en el repo desde el 29-nov).
+
+**Desde el 1-dic-2026 es la versión 2 del mismo equipo** (`modelo_asa_v2.zip`, entrenada el
+29-nov): misma clase y mismos 3 puntos, pero entrenada con imágenes sintéticas más variadas
+(bolsas de formas, tamaños y ángulos al azar). En sus propias imágenes de validación, más
+difíciles, da mAP50 de puntos 0.79. En las 60 imágenes de Gazebo de la versión 1 (que la v2 nunca
+vio) rinde igual que la v1, que sí se entrenó con ellas: cajas 0.982 (v1 0.991), puntos 0.993
+(v1 0.986), puntos mAP50-95 0.977 (v1 0.970). Agarrando la bolsa de papel en Gazebo, cada vez con
+la simulación recién lanzada: **4 de 4** (asa encontrada a 0.36 m, levantada y sostenida después de
+retraer, dedos frenados en 8.7-9.3 mm), lo mismo que la v1 el 24-nov. La v1 quedó en
+`modelos/bolsa/anterior_2026-11-24/` (solo en el PC). Sin probar en fotos reales.
 
 Es `agarre_node` (la misma clase `AgarreNode`, con otras vistas por defecto) con otra visión. El
 nodo corre el modelo. Cada punto del asa se pasa a 3D con la profundidad: se toma la capa más
