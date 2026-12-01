@@ -408,6 +408,18 @@ Antes de juntarlos con el robot se puede ensayar la conversación entera **sin e
 bash ros2_ws/src/andesrobot_arm/scripts/prueba_orquestador.sh
 ```
 
+Y con la **integración de Visión de Piero** (repo `Computer_Vision-Piero`: su copia del
+orquestador, la navegación en Gazebo con los giros de búsqueda, y nuestro brazo en lugar de su
+garra simulada):
+
+```bash
+bash pruebas/prueba_con_piero.sh
+```
+
+El 1-dic-2026 terminó **2/2 entregas y «reto terminado»**: el brazo contestó dos agarres, dos
+entregas y la bolsa. La Visión va simulada en esa prueba (la real necesita a alguien frente a la
+webcam); por separado, su Visión real arrancó con la webcam del portátil y respondió sus 9 clases.
+
 Lo que todavía depende de los otros grupos (29-nov-2026):
 
 | Qué | De quién |

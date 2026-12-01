@@ -491,6 +491,13 @@ with `rpy="0 0 π"` at base-level joints/visuals; a new child of `base_link` lik
   non-moving hardware stages; `completa` = all. Report in gitignored ros2_ws/resultados/pruebas/.
   SIN_PREGUNTAS=1 skips human steps. Tested 2026-12-01 with no robot: sin-robot all OK, hardware
   stages fail cleanly with their cause; never run against real hardware yet.
+- Piero's vision integration (github.com/pierogiomar070707/Computer_Vision-Piero, cloned in
+  ~/milo_equipos/): ROS vision (`robocup_vision`), a modified HRI copy (`/navigate_to_pose`
+  direct, sends `redbull`, stops the challenge if the gripper fails, spins to search) and Gazebo
+  tests. `pruebas/prueba_con_piero.sh` runs his text-based Part 1 on OUR integracion branch,
+  domain 73, headless, his orchestrator + our arm (rutina_node + arduino_falso; his simulator's
+  gripper diverted to /sim/garra), vision simulated: 2026-12-01 2/2 + bag + "reto terminado".
+  His real vision container starts with the laptop webcam (no face/object shown).
 - Since 2026-11-29 integration lives on branch `integracion` (not `brazo`), and three weights ARE
   versioned (user's decision, to let the other teams clone and run): `modelos/objetos/best.pt`
   (+onnx, model_info.json with local paths trimmed), `modelos/bolsa/best.pt`,

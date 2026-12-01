@@ -241,6 +241,40 @@ y termina con una línea OK/FALLO por pedido. El 29-nov-2026, con HRI en su comm
 reto completo, 2 agarres, 2 entregas, la bolsa y 8 de 8 metas de navegación por el puente,
 todo OK. No prueba: la Visión real, el Nav2 real, la red entre computadores ni el brazo real.
 
+### Con la integración de Visión de Piero (1-dic-2026)
+
+Piero (Visión) publicó `github.com/pierogiomar070707/Computer_Vision-Piero`: Visión como nodos de
+ROS (`robocup_vision`: cámara, registro de caras, búsqueda de objetos y un puente a los tópicos
+de HRI), una **copia de HRI con cambios** y pruebas del reto con Gazebo, por texto o por voz.
+
+```bash
+bash pruebas/prueba_con_piero.sh
+```
+
+corre su prueba por texto («Parte 1») con NUESTRA rama, sin ventanas, en el dominio 73, con su
+orquestador y **nuestro brazo** en lugar de su garra simulada. Resultado del 1-dic-2026 (repo de
+Piero en `ab559dc`): **2/2 entregas, presentación, «bolsa recibida» y «reto terminado»**; el
+brazo contestó `agarrar "cup"`, `"bowl"` y `"bag"` y las dos entregas, y la garra de su
+simulador no habló ni una vez. La Visión fue la de su simulador; su Visión real se probó aparte:
+arranca con la webcam del portátil, publica la imagen y responde sus 9 clases (no se mostró
+ninguna cara ni objeto: no había nadie frente a la cámara).
+
+Diferencias de su versión respecto del HRI original, que importan al brazo:
+
+| Qué | HRI original | Copia de Piero |
+|---|---|---|
+| Acción de navegación | `/nav/navigate_to_pose` (hace falta `puente_nav`) | `/navigate_to_pose` directo |
+| Nombre del Red Bull que manda a la garra | `redbull_can` | `redbull` (como el modelo): rutina `redbull.yaml` |
+| Si la garra falla | avisa y sigue | **detiene el reto** («reto detenido: Garra no confirmo...») |
+| Buscar objeto / persona | espera la respuesta de Visión | Milo gira en el lugar (`/spin`, `/spin_persona`) hasta que Visión confirma |
+| Dominio de ROS | 12 | 73 |
+| Su simulador | simula Navegación, Visión y Garra | Navegación y Visión se pueden apagar; la **garra siempre** (con el brazo real no hay que lanzarlo, o desviar su garra como hace `prueba_con_piero.sh`) |
+
+Otras notas: su Visión usa un modelo de objetos anterior al nuestro (el del 26-nov, «entrega1
+v02»; nosotros el del 28-nov, «v05»), con las mismas 9 clases; su instalador usa una copia de
+nuestro repo fija en un commit del 5-nov (la prueba de arriba muestra que la rama `integracion`
+también le sirve); y su repo trae restos que no deberían ir (`.bak`, `__pycache__`).
+
 ## 7. Cómo revisarlo con el robot prendido
 
 ```bash
