@@ -127,7 +127,7 @@ Son los únicos mensajes que tienen que acordarse; lo interno de cada equipo da 
 | HRI → Visión | `/vision/registrar_persona` → `/vision/persona_registrada` | `String` (ID `invitado_1`) | lo espera HRI; en el repo de Visión (`Computer_Vision`, 15-nov) no hay ningún nodo de ROS para personas | ❌ no existe |
 | HRI → Visión | `/vision/buscar_objeto` → `/detected_object` + `/object_position` | `String` (clase) → `String` + `geometry_msgs/Point` | `detect.py` de Visión publica `detected_object` y `object_position` siempre (no escucha `buscar_objeto`), con una RealSense propia; `Point` no dice en qué frame ni de cuándo; y los nombres de clase no calzan (ver §5, punto 4) | ⚠️ |
 | HRI ← Visión | `/vision/persona_al_frente`, `/vision/personas_sofa` | `String`, `String` (JSON `{ID: lado}`) | lo espera HRI; no está en el repo de Visión | ❌ no existe |
-| HRI → Brazo | `/garra/agarrar` | `std_msgs/String` (clase de `nombres.yaml` de HRI, p. ej. `redbull_can`) | `rutina_node` lo escucha (28-nov) y busca `rutinas/redbull_can.yaml` | ✅ (probado con el orquestador de HRI y el Arduino falso) |
+| HRI → Brazo | `/garra/agarrar` | `std_msgs/String` (clase de `nombres.yaml` de HRI, p. ej. `redbull`) | `rutina_node` lo escucha (28-nov) y busca `rutinas/redbull.yaml` | ✅ (probado con el orquestador de HRI y el Arduino falso) |
 | Brazo → HRI | `/garra/tiene_objeto` | `std_msgs/Bool` (`true` = agarró y se retrajo) | `rutina_node` lo publica | ✅ (ídem) |
 | HRI → Brazo | `/garra/entregar` → `/garra/entregado` | `Bool` → `Bool` | `rutina_node` (29-nov): `rutinas/entregar.yaml` si existe, abre la garra, espera 3 s, avisa y se recoge | ✅ (ídem) |
 | HRI → Brazo | `/garra/proceder` (bolsa) → `/garra/tiene_objeto` | `Bool` → `Bool` | `rutina_node` (29-nov): reproduce `rutinas/bag.yaml` + pose retraída | ✅ (ídem) |
@@ -203,7 +203,7 @@ Ordenado por lo que más rompe:
    (el driver de las ruedas la lee por un pin de la Jetson).
 6. ~~**Lo que el orquestador pide al brazo y no está**~~ (`/garra/entregar`/`/garra/entregado`
    y `/garra/proceder`): hecho el 29-nov en `rutina_node`. Faltan las RUTINAS grabadas con el
-   brazo real, una por clase que pida HRI (`rutinas/redbull_can.yaml`, `bag.yaml`...,
+   brazo real, una por clase que pida HRI (`rutinas/redbull.yaml`, `bag.yaml`...,
    `entregar.yaml` y `retraida.yaml`). Queda decidir si se pasa a los nombres de la ficha (`/arm/...` con
    mensajes propios); si sí, hace falta un **paquete de interfaces común**
    (`andesrobot_interfaces` con los `.msg`/`.srv`/`.action`) en un solo repo que todos compilen.

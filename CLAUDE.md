@@ -502,8 +502,9 @@ with `rpy="0 0 π"` at base-level joints/visuals; a new child of `base_link` lik
   repo): `rutina_node` now also answers HRI's `/garra/entregar` -> `/garra/entregado`
   (`rutinas/entregar.yaml` if present, opens gripper, waits `espera_entrega` 3 s, notifies, then
   retracts) and `/garra/proceder` -> `/garra/tiene_objeto` (plays `rutinas/bag.yaml`); HRI sends
-  ITS class names (`redbull_can`, `rubik_cube`, from its `nombres.yaml`), so routine files are
-  named that way. `brazo_real_node` obeys `/base/emergency_stop` (transient local; param
+  ITS class names (from its `nombres.yaml`), so routine files are named that way; the Red Bull
+  routine is `redbull.yaml` (Piero's integration repo `Computer_Vision-Piero` maps it to `redbull`,
+  like the model; HRI's own repo still says `redbull_can`). `brazo_real_node` obeys `/base/emergency_stop` (transient local; param
   `parada_base`). `andesrobot_navigation puente_nav` relays the action `/nav/navigate_to_pose`
   (HRI) -> `/navigate_to_pose` (team's Nav2); `./robot.sh todo navegar` starts it.
   `andesrobot_arm/scripts/prueba_orquestador.sh` (host; copies HRI's `hri_orchestrator` to the

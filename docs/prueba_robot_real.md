@@ -235,11 +235,12 @@ Con `./robot.sh brazo-pc` abierto y calibrado:
    botón, una sola vez.
 
 Para el reto con HRI hacen falta estos archivos en `ros2_ws/rutinas/` (los nombres son los que
-manda el orquestador; ojo, `redbull_can`, no `redbull`):
+manda el orquestador; el Red Bull es **`redbull.yaml`**, el mismo nombre que usa el modelo de
+Visión y que manda el orquestador de la integración de Visión, `Computer_Vision-Piero`):
 
 | Archivo | Para qué | Quién lo pide |
 |---|---|---|
-| `redbull_can.yaml`, `bottle.yaml`, `bowl.yaml`, `card.yaml`, `fork.yaml`, `spoon.yaml`, `pringles.yaml`, `rubik_cube.yaml`, `cup.yaml` | agarrar ese objeto | `/garra/agarrar` |
+| `redbull.yaml`, `bottle.yaml`, `bowl.yaml`, `card.yaml`, `fork.yaml`, `spoon.yaml`, `pringles.yaml`, `rubik_cube.yaml`, `cup.yaml` | agarrar ese objeto | `/garra/agarrar` |
 | `bag.yaml` | recibir la bolsa de la mano de la persona (cerrar la garra sobre el asa) | `/garra/proceder` |
 | `entregar.yaml` (opcional) | estirar el brazo hacia la persona antes de soltar | `/garra/entregar` |
 | `retraida.yaml` | la pose recogida (botón «Guardar pose retraída») | todas |
@@ -247,7 +248,7 @@ manda el orquestador; ojo, `redbull_can`, no `redbull`):
 Probar un pedido a mano, como lo haría el orquestador (en otra terminal, `./robot.sh shell`):
 
 ```bash
-ros2 topic pub --once /garra/agarrar std_msgs/msg/String "{data: redbull_can}"
+ros2 topic pub --once /garra/agarrar std_msgs/msg/String "{data: redbull}"
 ```
 
 ```bash
@@ -314,7 +315,7 @@ Lo que todavía depende de los otros grupos (29-nov-2026):
 |---|---|
 | Los lugares (`indoor`, `sofa`, `living_room`, `refrigerator`, `cabinet`…) con las coordenadas del mapa **real**; hoy `casa_lugares.yaml` de HRI trae las de la casa simulada | Navegación + HRI |
 | Nodos de ROS para personas (registrar la cara, «persona al frente», «personas en el sofá») | Visión |
-| Mismos nombres de objetos: HRI espera `redbull_can`, `rubik_cube`, `cup`; el modelo dice `redbull`, `rubik` y no tiene `cup` | Visión + HRI |
+| Mismos nombres de objetos: el Red Bull ya es `redbull` en la integración de Visión (1-dic), pero el repo de HRI todavía manda `redbull_can`; además HRI espera `rubik_cube` y `cup`, y el modelo dice `rubik` y no tiene `cup` | Visión + HRI |
 
 Mientras falten, el orquestador **no se cae**: espera 30 s en cada uno, avisa y sigue.
 

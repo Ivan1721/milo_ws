@@ -228,8 +228,10 @@ Jetson y el PC»). En orden:
    máximo: la rutina tiene que durar menos. `True` quiere decir «hizo la rutina entera»: el servo
    no mide si de verdad hay un objeto entre los dedos.
    **Ojo con el nombre del archivo:** el orquestador manda SU nombre de clase (el de su
-   `nombres.yaml`): `redbull_can`, `rubik_cube`, `pringles`, `bottle`, `bowl`, `card`, `fork`,
-   `spoon`, `cup`, `bag`. La rutina del Red Bull se guarda entonces como `redbull_can.yaml`.
+   `nombres.yaml`): `redbull`, `rubik_cube`, `pringles`, `bottle`, `bowl`, `card`, `fork`,
+   `spoon`, `cup`, `bag`. La rutina del Red Bull se guarda como **`redbull.yaml`** (desde el 1-dic
+   la integración de Visión, `Computer_Vision-Piero`, manda `redbull`, como el modelo; el repo de
+   HRI todavía dice `redbull_can`).
    Desde el 29-nov la ventana contesta también los otros dos pedidos del orquestador:
    - **Entregar** (`/garra/entregar`, `Bool`): si existe `rutinas/entregar.yaml` (por ejemplo,
      estirar el brazo hacia la persona) la hace sin soltar; abre la garra, espera 3 s, publica
