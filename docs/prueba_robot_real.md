@@ -555,6 +555,36 @@ avance solo»). Dentro de su contenedor (`docker compose exec hri bash`), en
 
 Con el micrófono y el parlante de Milo: [`prueba_audio_borrador.md`](prueba_audio_borrador.md).
 
+**La voz de la integración de Visión (Piero).** Su repositorio trae otra prueba de voz más completa,
+`vision_hri_nav_ws/Prueba_Voz_Vision_HRI_Milo.md` («Entrega 3 · Parte 2»): una imagen propia
+(`milo:humble-voz`, hecha **encima de nuestra** `milo:humble` con Vosk, Piper y sounddevice; suma
+unos 100 MB), voz de Piper en inglés y un intérprete por reglas (`dialogo_milo`) en vez del LLM y
+el BERT. Sus comandos para probar la voz sola, desde su carpeta `vision_hri_nav_ws`:
+
+| Qué probar | Comando | Probado aquí el 1-dic-2026 |
+|---|---|---|
+| Armar la imagen y arrancar la voz | `bash scripts/iniciar_voz_milo.sh --fondo` | sí: imagen en ~1 min, `LISTO: voz de Milo activa` |
+| Ver qué micrófono y parlante usa | `bash scripts/iniciar_voz_milo.sh --dispositivos` | no |
+| El saludo por el parlante | `bash scripts/probar_saludo_milo.sh` | sí: «Hello, I am Milo» y `SEÑAL DETECTADA` |
+| Lo que escuchó | `docker logs --tail 50 milo-voz-prueba` | no (nadie habló) |
+| El reto por voz (1 o 2 invitados) | `bash scripts/iniciar_reto_voz_milo.sh 1` | no (necesita a alguien que hable y se muestre a la cámara) |
+| Cerrar todo | `bash scripts/detener_prueba_milo.sh` | |
+
+Su intérprete, probado con frases escritas (sin micrófono): «My name is Alex and my favorite drink
+is water» → `{"nombre": "Alex", "bebida": "water"}`, y «Bring me the Red Bull from the dining
+table» → `{"objeto": "red bull", "lugar": "dining table"}`.
+
+**¿Funciona igual en nuestro entorno?** Sí, con dos diferencias de rutas: sus guías suponen
+`~/vision_hri_nav_ws` (su carpeta) y `~/robotics_lab/projects/robocup/milo_simulation/milo_ws`
+(una copia de nuestro repo fija en un commit del 5-nov). Aquí basta con entrar a su carpeta
+(`~/milo_equipos/Computer_Vision-Piero/vision_hri_nav_ws` si se clonó como en
+`pruebas/prueba_con_piero.sh`) y, donde su guía hace `cd .../milo_ws`, usar `~/milo_ws` (la rama
+`integracion` le sirve: el reto por texto corrió completo con ella). No correr su
+`instalar_workspace_milo.sh`: exige esa copia vieja. Lo demás es igual: dominio de ROS 73, la
+imagen `milo:humble` nuestra y el contenedor `milo` (su terminal 1 lo recrea en modo simulación
+con el dominio 73; cerrar antes cualquier `./robot.sh`). Su «Garra simulada» es la que reemplaza
+nuestro brazo: `bash pruebas/prueba_con_piero.sh` lo hace por texto.
+
 ### 16.3 Visión (Piero): registro de identidades y objetos
 
 De su repositorio (`pierogiomar070707/Computer_Vision-Piero`, `computer_vision_ws/docs/prueba_a_b.md`).
