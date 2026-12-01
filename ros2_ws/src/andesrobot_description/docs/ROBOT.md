@@ -52,8 +52,6 @@ El plano de escaneo (+30 mm sobre la base del sensor) es estimado: confirmar con
 | `lift_fijo` | (vacío) | metros: el **lift** queda fijo a esa posición y el resto del brazo sigue móvil. Para el robot real sin elevador (`brazo_real.launch.py` le pasa su `lift:=`, por defecto −0.047 = base del brazo a 0,88 m del suelo). Vacío: el lift se mueve |
 | `simple_collision` | false | true = colisiones con cajas/cilindros en vez de mallas CAD (brazo plegado = una caja) |
 | `sim_lidar` / `sim_imu` | true | apagar sensores simulados (depuración) |
-| `use_hardware` | false | true = ros2_control del hoverboard (Milo físico) |
-| `hoverboard_port` | /dev/hoverboard | puerto serie del hoverboard |
 | `arm_control` | false | true = brazo, lift y pinza con ros2_control en Gazebo (`andesrobot.arm_control.xacro`; lo usa `andesrobot_arm`) |
 | `arm_controllers_file` | (vacío) | YAML de controladores para el plugin `gazebo_ros2_control` (con `arm_control`) |
 | `gripper_camera` | false | true = cámara Orbbec Gemini Plus detrás de la muñeca con sus sensores de Gazebo (`andesrobot.gripper_camera.xacro`) |
@@ -76,7 +74,7 @@ El plano de escaneo (+30 mm sobre la base del sensor) es estimado: confirmar con
 - Medir los topes físicos del brazo y cambiar `arm_lower`/`arm_upper`/`arm_effort`/`arm_velocity`.
 - La cabeza ocupa el final del recorrido del carro: con el carro sobre ~+0.43 m o el brazo estirado hacia arriba, chocan.
 - Verificar el yaw de `laser_joint` según cómo quede montado el conector del C1.
-- Calibrar `wheel_radius` y `wheel_separation` en `milo_controllers.yaml`.
+- Las ruedas del robot real las calibra el equipo de navegación (`externos/milo_base_driver/config/hoverboard_calibracion.yaml`).
 - Pesar las piezas marcadas como estimadas.
 - Componentes del plano eléctrico que todavía no están en el URDF (falta su ubicación):
   el 7.º TB6600 y el **motor del elevador** (NEMA 23 1,26 N·m, ~0,70 kg); los conversores 42→24 V, 24→12 V y 24→6,6 V

@@ -660,7 +660,7 @@ de larga, ese viaje cuenta 0.5.
   cocina" y llame a `/navigate_to_pose`, para probar el reto de punta a punta antes de tener los
   otros equipos.
 - **Nombres de tópicos del equipo** (`/nav/...`): remapear según el contrato de la arquitectura.
-- **Milo físico:** mapear la arena real, anotar sus lugares y probar `./robot.sh nav` con cuidado
+- **Milo físico:** mapear la arena real, anotar sus lugares y probar `./robot.sh nav` con cuidado (desde el 1-dic-2026 usa el Nav2 del equipo, `milo_mapeo`)
   (sin probar todavía).
 
 <a id="uso"></a>

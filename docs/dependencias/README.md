@@ -171,9 +171,9 @@ Se descargan al construir la imagen, con versión exacta, en `/opt/milo_drivers`
 
 | Driver | Hardware | Versión | Dónde se fija | Estado |
 |---|---|---|---|---|
-| `sllidar_ros2` | RPLIDAR C1 | commit `3430009` | [`docker/milo.repos`](../../docker/milo.repos) | ✅ |
+| `sllidar_ros2` | RPLIDAR C1 | commit `3430009` | [`docker/milo.repos`](../../docker/milo.repos) | sin uso desde el 1-dic-2026 (sigue en la imagen): el lidar real usa `rplidar_ros` del equipo |
 | `orbbec_camera` (`OrbbecSDK_ROS2`) | Gemini Plus | tag `v1.2.9`, commit `c5ccfad`, SDK 1.6.3 | [`docker/camara.repos`](../../docker/camara.repos) + [parche](../../docker/parches/README.md) | ✅ a 30 Hz |
-| `hoverboard_hardware_interface` | ruedas | código propio | `ros2_ws/src/drivers/` | ✅ en el robot |
+| `hoverboard_bridge` (equipo) | ruedas | código del equipo | `ros2_ws/src/externos/milo_base_driver` | ✅ en el robot (reemplazó el 1-dic-2026 a `hoverboard_hardware_interface`, que se quitó) |
 | Driver del brazo | motores del brazo | **no existe** | [sección 7](#7-lo-que-falta-para-mover-el-brazo-real) | ❌ |
 
 **Cuidado con la versión de la cámara.** Las ramas nuevas del repositorio de Orbbec pueden no
@@ -218,11 +218,10 @@ Salen de cada `package.xml`, sin contar la biblioteca estándar de ROS (`rclpy`,
 | `andesrobot_arm` | `andesrobot_description`, `andesrobot_gazebo`, `andesrobot_moveit_config`, MoveIt, `ros2_control`, `gazebo_ros2_control`, `orbbec_camera`, `interactive_markers`, numpy, PIL, matplotlib | sí | hoy solo la cámara |
 | `andesrobot_moveit_config` | `moveit_ros_move_group`, OMPL, KDL, `moveit_ros_perception`, `moveit_simple_controller_manager`, `moveit_ros_visualization` | sí | a futuro, con el brazo real |
 | `andesrobot_gazebo` | `gazebo_ros`, `gazebo_plugins` | sí | no |
-| `andesrobot_bringup` | `andesrobot_description`, `andesrobot_gazebo`, `andesrobot_navigation`, `andesrobot_safety`, `andesrobot_slam`, `sllidar_ros2`, `hoverboard_hardware_interface`, `diff_drive_controller`, `teleop_twist_keyboard` | sí | sí |
+| `andesrobot_bringup` | `andesrobot_description`, `andesrobot_gazebo`, `andesrobot_navigation`, `andesrobot_safety`, `andesrobot_slam` (solo simulación desde el 1-dic-2026) | sí | sí |
 | `andesrobot_safety` | numpy, `tf2_ros` | sí | sí |
 | `andesrobot_slam` | `slam_toolbox`, `laser_filters`, `nav2_map_server` | sí | sí |
 | `andesrobot_navigation` | Nav2, `twist_mux`, `python3-yaml` | sí | 🔶 sin probar en el robot |
-| `hoverboard_hardware_interface` | `hardware_interface`, `pluginlib`, `libboost-system-dev` | se compila | sí |
 
 **YOLO no aparece en ningún `package.xml`:** los scripts `generar_dataset_manija.py` y
 `entrenar_manija.py` lo usan, pero aún no hay un nodo de detección.
@@ -237,7 +236,7 @@ Salen de cada `package.xml`, sin contar la biblioteca estándar de ROS (`rclpy`,
 |---|---|---|---|---|
 | **Orbbec Gemini Plus** (pinza) | USB: color `2bc5:0511`, profundidad e IR `2bc5:0614`. Se conectó por USB 2.0 | `orbbec_camera` con parche | `99-gemini.rules` | ✅ color, profundidad, IR y nube a 30 Hz. 🔶 falta medir la calidad a 0.2–1 m y calibrar respecto a la pinza |
 | **RPLIDAR C1** (base) | USB serie, adaptador `10c4:ea60`, 460800 baudios | `sllidar_ros2` | `99-milo.rules` o `LIDAR=...` | ✅ |
-| **Hoverboard** (ruedas) | USB serie, 115200 baudios | firmware [`hoverboard-firmware-hack-FOC`](https://github.com/hoverboard-robotics/hoverboard-firmware-hack-FOC) (`VARIANT_USART`) grabado en la placa + `hoverboard_hardware_interface` | `99-milo.rules` o `HOVER=...` | ✅ |
+| **Hoverboard** (ruedas) | USB serie, 115200 baudios | firmware [`hoverboard-firmware-hack-FOC`](https://github.com/hoverboard-robotics/hoverboard-firmware-hack-FOC) (`VARIANT_USART`) grabado en la placa + `hoverboard_bridge` del equipo | `./robot.sh sensores` o `HOVER=...` | ✅ |
 
 ### Del brazo, todavía sin conectar a ROS
 
@@ -383,16 +382,16 @@ cuando exista lo de la [sección 7](#7-lo-que-falta-para-mover-el-brazo-real).
 
 | Comprobación | Resultado esperado |
 |---|---|
-| `./robot.sh puertos` | aparecen `/dev/rplidar` y `/dev/hoverboard` |
+| `./robot.sh sensores` | `OK` en ruedas, lidar, Arduino del brazo y cámara |
 | `./robot.sh camara` | no dice "Sin permiso"; los tres canales se ven en RViz |
-| `./robot.sh` | ruedas, lidar, filtro de seguridad y SLAM arriba |
+| `./robot.sh probar` | sin fallas (sensores, Arduino, ruedas y lidar, cámara) |
 
 ### Diferencias con desarrollo
 
 | Tema | Desarrollo | Despliegue |
 |---|---|---|
 | Archivos de Compose | `compose.yaml` | se suma `compose.robot.yaml`: privilegiado y con todo `/dev` |
-| Odometría y lidar | plugins de Gazebo | `diff_drive_controller` y `sllidar_ros2`, con los mismos topics |
+| Odometría y lidar | plugins de Gazebo | `hoverboard_bridge` y `rplidar_ros` del equipo, con los mismos topics |
 | Cámara | plugin de Gazebo a 15 Hz, profundidad `32FC1` en metros, IR `mono8`, nube con color | driver real a 30 Hz, profundidad `16UC1` en mm, IR `mono16`, nube sin color |
 | Otro PC mirando | no aplica | `./robot.sh rviz` en la misma red y con el mismo `ROS_DOMAIN_ID` |
 

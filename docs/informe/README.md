@@ -1284,6 +1284,12 @@ Estas son las masas originales del CAD de todo el robot. Las del brazo ya están
 
 > **En palabras simples:** Cómo se conecta el software con las ruedas y el lidar del robot real.
 
+> **Actualización (1-dic-2026):** esta sección describe el stack propio con el que empezó el
+> proyecto (driver de ros2_control, `sllidar_ros2`, `robot_mapping.launch.py`). Se quitó del
+> repositorio: la base real usa el stack del equipo de navegación (`hoverboard_bridge`,
+> `rplidar_ros`, `milo_mapeo`), que es el que funcionó en el robot. Cómo usarlo hoy:
+> [`docs/prueba_robot_real.md`](../prueba_robot_real.md). Lo de abajo queda como historia.
+
 `./robot.sh` corre `robot_mapping.launch.py` = `robot.launch.py` + el mismo mapeo que en simulación (con reloj real) + RViz opcional. Antes de arrancar revisa que existan los dos puertos serie.
 
 ### ros2_control en tres piezas

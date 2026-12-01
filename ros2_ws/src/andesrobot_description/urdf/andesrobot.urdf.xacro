@@ -2017,14 +2017,10 @@
 <!-- (Las etiquetas <gazebo> solo las lee Gazebo; en el robot real se ignoran.) -->
 <xacro:include filename="$(find andesrobot_description)/urdf/andesrobot.sim.xacro" />
 
-<!-- Milo físico: ros2_control con el hoverboard -->
-<!-- Solo con use_hardware:=true (robot.launch.py). Agrega el bloque <ros2_control> que le dice al
-     controller_manager qué driver cargar y qué ruedas maneja. hoverboard_port = puerto serie. -->
-<xacro:arg name="use_hardware" default="false"/>
-<xacro:arg name="hoverboard_port" default="/dev/hoverboard"/>
-<xacro:if value="$(arg use_hardware)">
-  <xacro:include filename="$(find andesrobot_description)/urdf/andesrobot.ros2_control.xacro" />
-</xacro:if>
+<!-- Milo físico: las ruedas las maneja el driver del equipo de navegación (hoverboard_bridge, en
+     ros2_ws/src/externos/milo_base_driver), que publica la odometría y la TF por su cuenta: el
+     URDF no necesita un bloque <ros2_control>. (Hasta el 1-dic-2026 había uno, use_hardware:=true,
+     para un driver propio de ros2_control que nunca se probó en el robot; se quitó.) -->
 
 <!-- Brazo en simulación: ros2_control con Gazebo (solo con arm_control:=true). -->
 <xacro:if value="${arm_control and not lock_arm}">

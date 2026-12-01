@@ -275,33 +275,22 @@ parlantes, en [`docs/prueba_audio_borrador.md`](docs/prueba_audio_borrador.md).
 
 ## 5.  Milo físico
 
-En el portátil que va arriba de Milo. Conecta el lidar y el cable USB del hoverboard.
-
-**Ver en qué puerto quedó cada uno:**
-
-```bash
-./robot.sh puertos
-```
-
-El que dice `idVendor "10c4"` es el **lidar**; el otro es el **hoverboard**. Anota los nombres
-(por ejemplo `/dev/ttyUSB0` y `/dev/ttyUSB1`).
+En el portátil que va arriba de Milo. Para la base (ruedas, lidar, mapa y navegación) se usa el
+stack del **equipo de navegación**, el que funcionó en el robot (`milo_mapeo`, `hoverboard_bridge`,
+`rplidar_ros`); el paso a paso completo, con el brazo y la cámara, está en
+[`docs/prueba_robot_real.md`](docs/prueba_robot_real.md).
 
 | Terminal | Comando |
 |:-:|---|
-| 1 | `LIDAR=/dev/ttyUSB0 HOVER=/dev/ttyUSB1 ./robot.sh` (con tus puertos) |
-| 2 | `./robot.sh teleop` |
-| 3 | `./robot.sh mapa nombre_del_mapa` |
+| 1 | `./robot.sh sensores` (una vez: encuentra los puertos y los guarda) y después `./robot.sh mapear` |
+| 2 | `./robot.sh teleop` (control de Xbox: LB + joystick; o teclado) |
+| 3 | `./robot.sh mapa nombre_del_mapa` (queda en `jetson/mapas/`) |
 
->  **La primera vez, con Milo levantado y las ruedas en el aire:** con `i` las dos ruedas tienen
-> que ir hacia adelante y con `j` tiene que girar a la izquierda. Si eso anda bien, recién ahí
-> al suelo.
+>  **La primera vez, con Milo levantado y las ruedas en el aire:** las ruedas tienen que girar
+> hacia adelante al empujar el joystick hacia adelante. Si eso anda bien, recién ahí al suelo.
 
-**Navegación autónoma con Milo real** ( sin probar todavía):
-
-```bash
-./robot.sh nav <mapa>     # con un mapa hecho con ./robot.sh mapa
-./robot.sh ir <lugar>     # los lugares se anotan en el lugar real, igual que en la sim
-```
+**Navegación autónoma** con un mapa guardado: `./robot.sh nav nombre_del_mapa`. **Todo junto**
+(base + brazo + cámara): `./robot.sh todo`. **Probar todo solo:** `./robot.sh probar`.
 
 **Apagar:** `Ctrl+C` en la terminal 1 y después `./robot.sh stop`.
 
@@ -326,9 +315,12 @@ El que dice `idVendor "10c4"` es el **lidar**; el otro es el **hoverboard**. Ano
 | `./sim.sh cpu` / `software` / `sin-gazebo` | sin NVIDIA / render por CPU / sin ventana de Gazebo |
 | `./sim.sh gpu` | con qué tarjeta gráfica está dibujando |
 
-`./robot.sh` tiene los mismos (`teleop`, `mapa`, `shell`, `build`, `stop`, `nav`, `ir`) más
-`puertos`, `rviz` y `camara` (solo la cámara real de la pinza; ver `docker/udev/README.md` para el
-permiso USB y `andesrobot_arm/docs/BRAZO.md` para los detalles).
+`./robot.sh` (sin nada muestra su ayuda) tiene `mapear`, `teleop`, `mapa`, `nav`, `rviz`,
+`shell`, `build` y `stop`, que en el robot usan el stack del equipo de navegación, más `sensores`,
+`probar`, `todo`, `brazo-pc`, `xbox`, `camara` y `revisar` (ver
+[`docs/prueba_robot_real.md`](docs/prueba_robot_real.md)). Hasta el 1-dic-2026 el robot real
+usaba un stack propio para la base (driver C++ de ros2_control, `sllidar_ros2` y los launches
+`robot*.launch.py`); se quitó porque el que se usa y funcionó en el robot es el del equipo.
 
 ---
 

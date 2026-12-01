@@ -77,8 +77,8 @@ Agregado aquí, que NO está en la Jetson (si el equipo manda otra versión, vol
   | `./robot.sh ubicar` | `./robot.sh ubicar` |
   | `./robot.sh detener` | `./robot.sh equipo detener` |
 
-  Ojo: `./robot.sh mapa` y `./robot.sh nav` **sin** `equipo` son los del stack propio del repo
-  (`andesrobot_slam`, `andesrobot_navigation`), con otros mapas. En el PC no hay seta de
+  Desde el 1-dic-2026 `./robot.sh teleop`, `mapa`, `nav` y `rviz` **sin** `equipo` hacen lo mismo
+  (el stack propio del repo para la base real se quitó; en simulación sigue). En el PC no hay seta de
   emergencia, los puertos se detectan solos (`docker/detectar_puertos.py`) y no se usa el
   `tf2_ros` parchado (la imagen trae tf2_ros 0.25.22 y el parche es de la 0.25.24).
 - **Control de Xbox en el PC**: `./robot.sh xbox` (brazo + garra + ruedas).

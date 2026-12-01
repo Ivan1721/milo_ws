@@ -23,7 +23,6 @@ setup(
         # El package.xml (dependencias y metadatos).
         ('share/' + package_name, ['package.xml']),
         (os.path.join('share', package_name, 'launch'), glob('launch/*.*')),
-        (os.path.join('share', package_name, 'config'), glob('config/*.yaml')),
     ],
     # Dependencias de Python para instalar (solo setuptools).
     install_requires=['setuptools'],

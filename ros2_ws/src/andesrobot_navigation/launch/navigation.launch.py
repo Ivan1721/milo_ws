@@ -2,7 +2,8 @@
 
 Sirve igual para simulación (use_sim_time:=true) y para Milo físico (false).
 NO levanta el robot, el filtro del lidar ni el filtro de seguridad: eso lo hacen
-andesrobot_bringup/launch/sim_navigation.launch.py (y robot_navigation.launch.py).
+andesrobot_bringup/launch/sim_navigation.launch.py (solo simulación; el robot real usa el
+Nav2 del equipo, milo_mapeo).
 
 Entradas:  /scan_filtered, /odom, TF odom->base_footprint, un mapa .yaml (map:=)
 Salidas:   /safety/cmd_vel_in  (va al filtro de seguridad, que lo manda al robot)

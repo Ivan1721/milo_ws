@@ -37,8 +37,6 @@ def generate_launch_description():
     simple_collision = LaunchConfiguration('simple_collision')  # colisiones con cajas
     sim_lidar = LaunchConfiguration('sim_lidar')                # lidar simulado sí/no
     sim_imu = LaunchConfiguration('sim_imu')                    # IMU simulada sí/no
-    use_hardware = LaunchConfiguration('use_hardware')          # ros2_control del hoverboard
-    hoverboard_port = LaunchConfiguration('hoverboard_port')    # puerto serie del hoverboard
     gripper_camera = LaunchConfiguration('gripper_camera')      # cámara Orbbec de la muñeca
 
     # Ruta al URDF principal: install/andesrobot_description/share/andesrobot_description/urdf/...
@@ -53,8 +51,6 @@ def generate_launch_description():
                  ' simple_collision:=', simple_collision,
                  ' sim_lidar:=', sim_lidar,
                  ' sim_imu:=', sim_imu,
-                 ' use_hardware:=', use_hardware,
-                 ' hoverboard_port:=', hoverboard_port,
                  ' gripper_camera:=', gripper_camera]), value_type=str)
 
     # Lo que devuelve la función: la lista de cosas que el launch va a hacer, en orden.
@@ -67,10 +63,6 @@ def generate_launch_description():
                               description='true = colisiones primitivas en vez de mallas CAD'),
         DeclareLaunchArgument('sim_lidar', default_value='true'),
         DeclareLaunchArgument('sim_imu', default_value='true'),
-        DeclareLaunchArgument('use_hardware', default_value='false',
-                              description='true = agrega ros2_control del hoverboard '
-                                          '(Milo físico)'),
-        DeclareLaunchArgument('hoverboard_port', default_value='/dev/hoverboard'),
         DeclareLaunchArgument('gripper_camera', default_value='false',
                               description='true = cámara Orbbec Gemini Plus de la muñeca'),
         # El nodo robot_state_publisher con el URDF generado como parámetro.

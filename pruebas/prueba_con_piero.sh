@@ -16,11 +16,12 @@
 #                                                       necesita a una persona frente a la webcam)
 #   - garra ........................................... NUESTRO brazo (la de su simulador se
 #                                                       desvía a /sim/garra/... para que calle)
-# Dominio de ROS 73 (el de su guía), sin ventanas de Gazebo ni RViz. Tarda ~6 min.
+# Dominio de ROS 73 (el de su guía), sin ventanas de Gazebo ni RViz salvo VENTANAS=1. ~6 min.
 #
 # Uso (con el contenedor milo arriba y sin otra simulación corriendo):
 #   bash pruebas/prueba_con_piero.sh            corre todo y cierra al final
 #   MANTENER=1 bash pruebas/prueba_con_piero.sh  deja todo abierto para mirar
+#   VENTANAS=1 MANTENER=1 bash pruebas/prueba_con_piero.sh   con Gazebo y RViz a la vista
 #   bash pruebas/prueba_con_piero.sh limpiar     cierra lo que haya quedado
 # Si no está, clona github.com/pierogiomar070707/Computer_Vision-Piero en ~/milo_equipos/
 # (fuera de este repo). Registros en <su workspace>/reportes/.
@@ -35,6 +36,8 @@ echo "Repo de Piero: $(git -C "$REPO" log -1 --format='%h del %ad' --date=short)
 P="$REPO/vision_hri_nav_ws"
 LOG="$P/reportes"; mkdir -p "$LOG"
 D=73
+# VENTANAS=1: abre Gazebo y RViz para mirar (en el escritorio del PC); sin eso, todo sin ventanas.
+V=false; [ "${VENTANAS:-0}" = 1 ] && V=true
 paso() { echo; echo "=== $* ($(date +%H:%M:%S))"; }
 
 limpiar() {
@@ -52,6 +55,9 @@ limpiar() {
 
 paso "1. Gazebo + Nav2 (nuestra rama integracion) en el contenedor milo, dominio $D"
 docker exec milo ps -eo stat=,comm= | awk '$2 == "gzserver" && $1 !~ /Z/ {e=1} END {exit !e}' && { echo "Ya hay un gzserver: ./prueba_piero.sh limpiar"; exit 1; }
+# Borrar el registro de la corrida anterior: si no, la espera de abajo lo lee y sigue antes de
+# tiempo (pasó el 1-dic: "Nav2 activo" al instante, de la corrida anterior).
+docker exec milo rm -f /tmp/pp_nav.log
 docker cp "$P/config/giro_vision_milo.yaml" milo:/tmp/giro_vision_milo.yaml
 docker cp "$P/scripts/configurar_nav2_vision_milo.py" milo:/tmp/configurar_nav2_vision_milo.py
 docker cp "$P/scripts/milo_nav_vision.launch.py" milo:/tmp/milo_nav_vision.launch.py
@@ -59,7 +65,7 @@ docker exec -d -e ROS_DOMAIN_ID=$D milo bash -c '
   source /opt/ros/humble/setup.bash; source /ros2_ws/install/setup.bash
   python3 /tmp/configurar_nav2_vision_milo.py /ros2_ws/src/andesrobot_navigation/config/nav2_params.yaml \
     /tmp/giro_vision_milo.yaml /tmp/milo-nav-vision.yaml > /tmp/pp_nav.log 2>&1
-  exec setsid ros2 launch /tmp/milo_nav_vision.launch.py gazebo_gui:=false rviz:=false >> /tmp/pp_nav.log 2>&1'
+  exec setsid ros2 launch /tmp/milo_nav_vision.launch.py gazebo_gui:='$V' rviz:='$V' >> /tmp/pp_nav.log 2>&1'
 for i in $(seq 120); do
   docker exec milo bash -c 'grep -q "lifecycle_manager_navigation.*Managed nodes are active" /tmp/pp_nav.log && grep -q "lifecycle_manager_persona.*Managed nodes are active" /tmp/pp_nav.log' && break
   sleep 2

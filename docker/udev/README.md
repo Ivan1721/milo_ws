@@ -21,8 +21,8 @@ volver a conectar el Arduino.
    sudo udevadm control --reload-rules && sudo udevadm trigger
    ls -l /dev/rplidar /dev/hoverboard
    ```
-Mientras tanto se puede usar el puerto directo:
-`ros2 launch andesrobot_bringup robot_mapping.launch.py lidar_port:=/dev/ttyUSB0 hoverboard_port:=/dev/ttyUSB1`
+Sin reglas no pasa nada: `./robot.sh sensores` reconoce cada puerto escuchándolo y lo guarda, y
+los demás comandos lo usan solos (o a mano: `LIDAR=/dev/ttyUSB0 HOVER=/dev/ttyUSB1 ./robot.sh mapear`).
 
 ## Cámara Orbbec Gemini Plus
 

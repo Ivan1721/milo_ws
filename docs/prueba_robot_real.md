@@ -36,6 +36,7 @@ voz (HRI) corre en su propio contenedor (`hri`) y se suma al final.
 13. [Si algo falla](#13-si-algo-falla)
 14. [Hoja para anotar](#14-hoja-para-anotar)
 15. [Glosario](#15-glosario)
+16. [Probar cada parte por separado (por grupo)](#16-probar-cada-parte-por-separado-por-grupo)
 
 ## 0. La forma rápida: la prueba automática
 
@@ -64,6 +65,9 @@ algo o una persona). El informe queda en `ros2_ws/resultados/pruebas/<fecha>.txt
 llenar la [hoja del paso 14](#14-hoja-para-anotar)). Con `SIN_PREGUNTAS=1 ./robot.sh probar ...`
 no pregunta nada y salta lo que necesita a alguien. Antes de correrlo, cerrar lo que esté
 abierto (`./robot.sh brazo-pc`, `todo`, `xbox`...): usan los mismos puertos.
+
+Para probar **una sola parte** (el brazo con el control, la voz de HRI, el registro de caras de
+Visión, el mapeo), ver la [sección 16](#16-probar-cada-parte-por-separado-por-grupo).
 
 Lo que **no** hace sola y sigue siendo a mano: calibrar el brazo (paso 7), comparar el brazo con
 RViz y medir la escala (paso 8), grabar las rutinas, manejar a Milo, y el reto con los otros
@@ -507,3 +511,110 @@ Las filas con **auto** las llena `./robot.sh probar` (copiar del informe); las d
 - **Seta:** el botón rojo de parada de emergencia.
 - **Lidar:** el sensor que gira y mide distancias con un láser; con él se arma el mapa.
 - **udev:** la parte de Linux que da permisos y nombres a los aparatos USB.
+
+## 16. Probar cada parte por separado (por grupo)
+
+**En palabras simples:** cuando algo falla en el reto completo, lo primero es probar cada parte
+sola, sin las demás. Cada grupo tiene sus comandos para eso. Los del brazo y la navegación se
+corren en `~/milo_ws` (con el contenedor `milo`); los de HRI y Visión, en el contenedor y el
+repositorio de cada grupo (los suyos no están en este repo: se anotan aquí para tener todo en un
+lugar; revisados el 1-dic-2026 en sus repos, HRI en `e4284fa` y Visión de Piero en `ab559dc`).
+
+### 16.1 Brazo (nosotros): control de Xbox, calibración, garra y cámara
+
+| Qué probar | Comando | Notas |
+|---|---|---|
+| Mover el brazo y la garra con el control | `./robot.sh xbox` (o `./robot.sh xbox solo_brazo`) | RT + joystick derecho; A cambia de articulación; B para todo ([paso 4](#4-control-de-xbox)) |
+| Calibrar el cero con el control | llevar el brazo a la pose de arranque y apretar **Y** | [paso 7](#7-brazo-calibrar-la-pose-de-arranque) |
+| Calibrar el cero sin control | `./robot.sh brazo-pc`, sliders hasta la pose y **«Fijar cero aquí»** | pide confirmar |
+| Que el Arduino conteste (no mueve nada) | `python3 firmware/probar_arduino.py` | dice la versión del firmware (tiene que ser v5) |
+| Una articulación sola | `python3 firmware/probar_arduino.py --articulacion 1 --grados 3 --volver` | alguien en el corte de 24 V |
+| La garra sola | `python3 firmware/probar_arduino.py --servo 297 240 297` | 297 = abierta, 0 = cerrada |
+| Sentido y escala de cada articulación | `./robot.sh brazo-pc` y los sliders | [paso 8](#8-brazo-mover-y-grabar-las-rutinas) |
+| Todo el brazo, automático | `./robot.sh probar brazo` | cada articulación 3° y de vuelta; pregunta antes de mover |
+| Grabar y repetir una rutina | ventana «Grabar y reproducir» de `./robot.sh brazo-pc` | |
+| Un pedido como el del orquestador | `ros2 topic pub --once /garra/agarrar std_msgs/msg/String "{data: redbull}"` | en `./robot.sh shell`; respuesta en `/garra/tiene_objeto` |
+| La cámara y el modelo de objetos | `./robot.sh camara alineada:=true deteccion:=true modelo:=objetos` | [paso 6](#6-cámara-de-la-pinza) |
+| Sin robot: brazo con Arduino falso y el reto de HRI | `./robot.sh probar sin-robot` | ~4 min |
+
+### 16.2 Interacción (HRI): voz y modelos
+
+Del README de su repositorio (`AndesRobot-Oficial/Human-Robot-Interaction`, sección «Probar cada
+avance solo»). Dentro de su contenedor (`docker compose exec hri bash`), en
+`~/hri_ws/src/andesrobot_hri`:
+
+| Qué probar | Comando | Qué hacer |
+|---|---|---|
+| Entender voz libre (Vosk) | `python3 -c "import sys; sys.path.insert(0,'hri_speech'); from hri_speech.stt_engine import escuchar; print(escuchar('libre'))"` | decir «My name is John and I like coffee» |
+| Entender una orden | lo mismo con `escuchar('orden')` | decir «Bring me the bowl from the kitchen» |
+| Hablar (voz de Milo) | `python3 hri_speech/hri_speech/tts_engine.py` | escuchar la frase de prueba |
+| LLM: nombre y bebida | `python3 hri_llm/hri_llm/name_extractor.py --text "Hi, my name is John and I like coffee"` | no hay que hablar |
+| BERT: objeto y lugar | `python3 hri_bert/hri_bert/bert_extractor.py "bring me the bowl from the kitchen"` | no hay que hablar |
+| Timbre | `python3 hri_speech/hri_speech/timbre_engine.py` (o `... calibrar`) | hacer sonar un timbre |
+| Todo HRI, sin los otros grupos | `ros2 launch hri_bringup hri.launch.py simular:=true` y después `ros2 topic pub --once /orquestador/iniciar std_msgs/msg/Bool "{data: true}"` | su simulador contesta por Navegación, Visión y Garra |
+
+Con el micrófono y el parlante de Milo: [`prueba_audio_borrador.md`](prueba_audio_borrador.md).
+
+### 16.3 Visión (Piero): registro de identidades y objetos
+
+De su repositorio (`pierogiomar070707/Computer_Vision-Piero`, `computer_vision_ws/docs/prueba_a_b.md`).
+Se lanzan la cámara (`ros2 run robocup_vision camera_node`), el módulo de personas
+(`person_registry`) y el de objetos (`object_search`), y después, en otra terminal:
+
+```bash
+ros2 run robocup_vision vision_ab_demo
+```
+
+Ahí se escriben órdenes:
+
+| Orden | Qué hace |
+|---|---|
+| `registrar_id invitado_1 Piero --timeout 60` | registra la cara con ese ID y ese nombre (mostrar el rostro hasta «Registro confirmado») |
+| `reconocer invitado_1` / `reconocer ultimo --continuo --timeout 90` | busca esa cara |
+| `buscar spoon --timeout 60` | busca un objeto (9 clases del modelo) |
+| `localizar_destinatario --timeout 90` | busca a la persona a quien entregarle |
+
+Para ver qué ve: la imagen anotada está en `/vision/person/image_annotated` (caras) y
+`/detections/image_annotated` (objetos). Las clases del modelo:
+`ros2 service call /vision/list_classes std_srvs/srv/Trigger "{}"`.
+
+**Qué guarda el registro:** la **cara** (un vector de rasgos faciales de OpenCV SFace) y el nombre.
+Otras características (color de la ropa) solo están en un prototipo sin ROS
+(`ID_detection/person_detector_node.py`, «color del torso»); `/vision/describe_person` de la ficha
+de la líder todavía no existe.
+
+### 16.4 Navegación: mapear, ubicar y los waypoints
+
+| Qué probar | Comando | Notas |
+|---|---|---|
+| Mapear | `./robot.sh mapear` y en otra terminal `./robot.sh teleop` | [paso 5](#5-ruedas-y-lidar) |
+| Guardar el mapa | `./robot.sh mapa <nombre>` | queda en `jetson/mapas/` |
+| Navegar con un mapa | `./robot.sh nav <nombre>` | metas con «2D Goal Pose» en RViz |
+| Ubicar a Milo en el mapa | `./robot.sh ubicar` | con la navegación corriendo; si AMCL se perdió |
+| Zonas prohibidas por vidrio | `./robot.sh vidrios <mapa>` | |
+| Calibrar las ruedas con un giro | `ros2 run milo_mapeo calibrar_giro` | en `./robot.sh shell`, con el mapeo corriendo |
+| ¿Llegan los datos? | `./robot.sh revisar` | ruedas, lidar, filtro y mapa |
+| Rearmar la parada | `./robot.sh equipo liberar` | |
+
+**Waypoints (lugares con nombre):** no hay un comando para guardarlos. Los que usa el orquestador
+están en el `casa_lugares.yaml` de HRI (y en la copia de Piero), con coordenadas de la **casa
+simulada**. Para el mapa real hay que anotarlos a mano, con la navegación corriendo y Milo ubicado:
+
+1. Llevar a Milo a cada lugar (`indoor` o `puerta_sim`, `sofa`, `living_room`, `dining_table`,
+   `refrigerator`, `cabinet`, `coffee_table`, `shelf`, `coat_rack`: los que usa `nombres.yaml`),
+   mirando hacia donde debe quedar.
+2. Leer su posición en el mapa (en `./robot.sh shell`):
+
+   ```bash
+   ros2 run tf2_ros tf2_echo map base_footprint
+   ```
+
+3. Anotar `nombre: {x: ..., y: ..., yaw: ...}` (yaw en radianes) en el `casa_lugares.yaml` de HRI.
+4. Probar cada uno mandando la meta igual que el orquestador:
+
+   ```bash
+   ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose "{pose: {header: {frame_id: map}, pose: {position: {x: 1.0, y: 2.0}, orientation: {z: 0.0, w: 1.0}}}}"
+   ```
+
+   (con los `x`, `y` anotados; la orientación es `z = sin(yaw/2)`, `w = cos(yaw/2)`).
+
